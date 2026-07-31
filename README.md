@@ -23,7 +23,7 @@
 
 ```bash
 # 克隆项目
-git clone https://github.com/你的用户名/uniqlo-price-monitor.git
+git clone https://github.com/lzl74/uniqlo-price-monitor.git
 cd uniqlo-price-monitor
 
 # 创建环境变量文件
