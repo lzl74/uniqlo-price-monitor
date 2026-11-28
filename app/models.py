@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    Column, Integer, String, Float, Boolean, DateTime,
+    Column, Integer, String, Float, Boolean, DateTime, Text,
     ForeignKey, UniqueConstraint, Index,
 )
 from sqlalchemy.orm import relationship
@@ -107,3 +107,15 @@ class Log(Base):
     action = Column(String(32), nullable=False)  # add_product / add_watch / remove_watch / refresh_price / price_drop / delete
     detail = Column(String(256), default="")
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class DealSnapshot(Base):
+    """全站 5 折商品的扫描结果缓存（单行，id 固定 1）。"""
+
+    __tablename__ = "deal_snapshot"
+
+    id = Column(Integer, primary_key=True)
+    updated_at = Column(DateTime, nullable=True)
+    total_scanned = Column(Integer, default=0)
+    count = Column(Integer, default=0)
+    payload = Column(Text, default="")  # 整个扫描结果（JSON）

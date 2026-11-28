@@ -7,6 +7,7 @@
 """
 
 import logging
+import threading
 from datetime import datetime
 from contextlib import asynccontextmanager
 
@@ -16,7 +17,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from app.database import engine, get_db, Base
+from app.database import engine, get_db, Base, SessionLocal
 from app.models import User, Product, PriceHistory, WatchList, Notification, Log
 from app.schemas import (
     UserCreate, UserOut,
@@ -26,6 +27,7 @@ from app.schemas import (
 )
 from app.crawler import fetch_product, extract_product_code, close_browser, is_taobao_or_jd, fetch_code_from_mall
 from app.notify import send_price_drop, set_key
+from app.deals import scan_deals, save_snapshot, load_snapshot
 from app.config import WXPUSHER_SPT, CRAWL_INTERVAL_HOURS, CRAWL_SLEEP_SECONDS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -51,8 +53,27 @@ async def lifespan(app: FastAPI):
         coalesce=True,
         misfire_grace_time=3600,
     )
+    # 折扣扫描：每 6 小时把全站商品翻一遍（约 22 个请求 / 40 秒）
+    scheduler.add_job(
+        _run_deal_scan,
+        "interval",
+        hours=6,
+        id="deals",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=1800,
+    )
     scheduler.start()
     logger.info("Scheduler started, crawling every 3 hours")
+
+    # 首次启动若还没有折扣缓存，后台先扫一遍（不阻塞启动）
+    db = SessionLocal()
+    try:
+        if not load_snapshot(db).get("items"):
+            _start_deal_scan()
+    finally:
+        db.close()
+
     yield
     # 关闭
     scheduler.shutdown()
@@ -66,8 +87,12 @@ app = FastAPI(title="优衣库价格监控", version="1.0", lifespan=lifespan)
 # ============================================================
 
 def _utcnow():
-    from datetime import timezone, timedelta
-    return datetime.now(timezone(timedelta(hours=8)))
+    """统一取当前时间：naive UTC。
+
+    前端把这个值当 UTC 处理（补 Z 后按浏览器本地时区渲染），所以这里必须给 UTC。
+    早期版本这里错写了东八区时间，导致页面上的时间整体快 8 小时。
+    """
+    return datetime.utcnow()
 
 
 def add_log(db: Session, action: str, detail: str = ""):
@@ -441,6 +466,67 @@ def _check_and_notify(db: Session, product: Product, old_price: float, new_price
         # 发送微信通知（WxPusher）
         sent = send_price_drop(product.name, product.product_code, old_price, new_price)
         logger.info("Notification sent: %s, result: %s", product.name, sent)
+
+
+# ============================================================
+# 全站 5 折商品（前端另起一栏）
+# ============================================================
+
+_scan_lock = threading.Lock()
+_scan_state = {"scanning": False, "started_at": None, "error": None}
+
+
+def _run_deal_scan():
+    """扫全站商品目录，挑出 5 折以下成人款，结果写进缓存表。
+
+    跑一次约 22 个请求 / 30-40 秒，所以放在后台线程里跑，
+    接口只读缓存，不让前端干等。
+    """
+    _scan_lock.acquire()
+    try:
+        if _scan_state["scanning"]:
+            return                  # 已经有一轮在跑了
+        _scan_state["scanning"] = True
+        _scan_state["started_at"] = _utcnow().isoformat()
+        _scan_state["error"] = None
+    finally:
+        _scan_lock.release()
+
+    db = SessionLocal()
+    try:
+        data = scan_deals()
+        save_snapshot(db, data)
+        add_log(db, "scan_deals",
+                f"全站扫描完成：{data['total_scanned']} 个商品，{data['count']} 个 5 折以下")
+    except Exception as e:
+        logger.exception("deal scan failed")
+        _scan_state["error"] = str(e)
+    finally:
+        _scan_state["scanning"] = False
+        db.close()
+
+
+def _start_deal_scan():
+    if _scan_state["scanning"]:
+        return False
+    threading.Thread(target=_run_deal_scan, name="deal-scan", daemon=True).start()
+    return True
+
+
+@app.get("/api/deals")
+def get_deals(db: Session = Depends(get_db)):
+    """读 5 折商品缓存；scanning 表示后台正在重新扫描。"""
+    data = load_snapshot(db)
+    data["scanning"] = _scan_state["scanning"]
+    data["error"] = _scan_state["error"]
+    return data
+
+
+@app.post("/api/deals/scan")
+def trigger_deal_scan():
+    """手动触发一次全站扫描（后台执行，立即返回）。"""
+    _start_deal_scan()
+    return {"ok": True, "scanning": True}
 
 
 # ============================================================

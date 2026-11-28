@@ -89,15 +89,16 @@ def _get_detail(code: str) -> Optional[dict]:
     return None
 
 
-def _search(keyword: str) -> list:
+def _search(keyword: str = "", page: int = 1, page_size: int = 20) -> list:
     """站内搜索，返回商品列表（失败返回空列表）。
 
     每条结果带 `code`（6 位货号）、`productCode`（内部货号）、`mainPic`（主图相对路径）。
+    keyword 留空 + page_size=100 可以分页翻完整个商品目录（全站约 2200 个 / 22 页）。
     """
     url = f"{BASE}/p/hmall-sc-service/search/searchWithDescriptionAndConditions/zh_CN"
     payload = {
         "url": f"/search.html?description={keyword}&searchType=1",
-        "pageInfo": {"page": 1, "pageSize": 20, "withSideBar": "Y"},
+        "pageInfo": {"page": page, "pageSize": page_size, "withSideBar": "Y"},
         "belongTo": "pc",
         "rank": "overall",
         "priceRange": {"low": 0, "high": 0},

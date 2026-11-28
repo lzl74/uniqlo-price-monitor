@@ -127,6 +127,15 @@ body{
 
 .foot{text-align:center;font-size:12.5px;color:#a0a0a8;padding:22px 0 32px}
 
+/* 5 折以下一栏 */
+.deals-card{margin-top:16px}
+.deal-bar{display:flex;align-items:center;gap:10px}
+.deal-time{font-size:12px;color:#a8a8b0;font-variant-numeric:tabular-nums}
+.deal-hint{font-size:12px;color:#a8a8b0;padding:0 0 6px}
+.off{font-size:11.5px;font-weight:600;color:#fff;background:var(--red);padding:1px 6px;border-radius:5px}
+.deal .now{color:var(--red)}
+.more-wrap{text-align:center;padding:14px 0 12px}
+
 /* 弹层 */
 .overlay{
   position:fixed;inset:0;background:rgba(20,20,24,.42);backdrop-filter:blur(2px);
@@ -208,6 +217,19 @@ body{
     <div id="list"></div>
   </section>
 
+  <section class="card deals-card">
+    <div class="list-head">
+      <h2>5 折以下 <span class="chip" id="dealCount">0</span></h2>
+      <div class="deal-bar">
+        <span class="deal-time" id="dealTime"></span>
+        <button class="btn ghost sm" id="btnScan" onclick="scanDeals()">重新扫描</button>
+      </div>
+    </div>
+    <p class="deal-hint">全站商品扫描 · 不含童装/婴幼儿 · 按折扣从低到高</p>
+    <div id="dealList"></div>
+    <div class="more-wrap"><button class="btn ghost sm" id="btnMore" onclick="moreDeals()" style="display:none"></button></div>
+  </section>
+
   <p class="foot">每 3 小时自动检查价格 · 降价时推送微信</p>
 </main>
 
@@ -224,7 +246,8 @@ body{
 
 <script>
 const API = location.origin;
-let state = { watches: [] };
+let state = { watches: [], deals: [], dealMeta: {}, dealShown: 30 };
+const DEAL_STEP = 30;
 
 /* ---------- 工具 ---------- */
 function esc(s){
@@ -344,6 +367,121 @@ function renderList(){
       </div>
     </div>`;
   }).join('');
+}
+
+/* ---------- 5 折以下 ---------- */
+let dealTimer = null;
+let dealPollLeft = 0;
+
+async function loadDeals(){
+  try {
+    const d = await fetch(`${API}/api/deals`).then(r => r.json());
+    applyDeals(d);
+    if (d.scanning) pollDeals();
+    else if (!state.deals.length) scanDeals();   // 还没有缓存 → 自动扫一次
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function applyDeals(d){
+  state.deals = d.items || [];
+  state.dealMeta = d;
+  if (state.dealShown < DEAL_STEP) state.dealShown = DEAL_STEP;
+  renderDeals();
+}
+
+function money(v){
+  const n = Number(v) || 0;
+  return Number.isInteger(n) ? n : n.toFixed(1);
+}
+
+function renderDeals(){
+  const meta = state.dealMeta || {};
+  const scanning = !!meta.scanning;
+  const el = document.getElementById('dealList');
+  const btn = document.getElementById('btnScan');
+  const more = document.getElementById('btnMore');
+
+  document.getElementById('dealCount').textContent = state.deals.length;
+  document.getElementById('dealTime').textContent = meta.updated_at
+    ? `${scanning ? '扫描中…' : '更新于'} ${relTime(meta.updated_at)}`
+    : (scanning ? '扫描中…' : '');
+  btn.disabled = scanning;
+  btn.textContent = scanning ? '扫描中' : '重新扫描';
+
+  if (!state.deals.length) {
+    el.innerHTML = `<div class="empty" style="padding:38px 0 34px">
+      <div class="icon">🏷️</div>
+      <p>${scanning ? '正在扫描全站商品…' : '暂时没有 5 折以下的商品'}</p>
+      <p class="hint">${scanning ? '全站约 2200 个商品，十几款一页，40 秒左右' : '点右上角「重新扫描」再试一次'}</p>
+    </div>`;
+    more.style.display = 'none';
+    return;
+  }
+
+  const shown = state.deals.slice(0, state.dealShown);
+  el.innerHTML = shown.map(x => {
+    const off = Math.round((1 - Number(x.discount || 0)) * 100);
+    return `<div class="item deal">
+      ${thumbHtml(x, true)}
+      <div class="item-main">
+        <a class="item-name" href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.name || '未命名商品')}</a>
+        <div class="item-meta">
+          <span class="mono">${esc(x.product_code || '')}</span>
+          ${x.sex ? `<span class="sep">·</span><span>${esc(x.sex)}</span>` : ''}
+          ${x.time_limited ? '<span class="tag tag-limited">限时特优</span>' : ''}
+        </div>
+      </div>
+      <div class="price-box">
+        <span class="now">¥${money(x.price)}</span>
+        <span class="was">¥${money(x.origin_price)}</span>
+        <span class="off">-${off}%</span>
+      </div>
+      <a class="link-btn" href="${esc(x.url || '#')}" target="_blank" rel="noopener">去看看</a>
+    </div>`;
+  }).join('');
+
+  const rest = state.deals.length - shown.length;
+  more.style.display = rest > 0 ? 'inline-block' : 'none';
+  more.textContent = `加载更多（还有 ${rest} 个）`;
+}
+
+function moreDeals(){
+  state.dealShown += DEAL_STEP;
+  renderDeals();
+}
+
+async function scanDeals(){
+  const btn = document.getElementById('btnScan');
+  btn.disabled = true;
+  btn.textContent = '扫描中';
+  state.dealMeta = Object.assign({}, state.dealMeta, { scanning: true });
+  renderDeals();
+  try {
+    await fetch(`${API}/api/deals/scan`, { method: 'POST' });
+  } catch (e) {
+    showMsg('err', '扫描请求失败，请重试');
+  }
+  pollDeals();
+}
+
+function pollDeals(){
+  clearTimeout(dealTimer);
+  if (!dealPollLeft) dealPollLeft = 60;      // 最多轮询 60 次（约 4 分钟）
+  dealTimer = setTimeout(async () => {
+    dealPollLeft--;
+    try {
+      const d = await fetch(`${API}/api/deals`).then(r => r.json());
+      applyDeals(d);
+      if (d.scanning && dealPollLeft > 0) { pollDeals(); return; }
+      dealPollLeft = 0;
+      if (d.error) showMsg('err', `扫描失败：${d.error}`);
+      else if (state.deals.length) showMsg('ok', `扫描完成，共 ${state.deals.length} 个 5 折以下商品`);
+    } catch (e) {
+      if (dealPollLeft > 0) pollDeals();
+    }
+  }, 3000);
 }
 
 /* ---------- 添加 ---------- */
@@ -540,9 +678,10 @@ document.getElementById('inputCode').addEventListener('keydown', e => {
 });
 
 load();
+loadDeals();
 // 页面回到前台时静默刷新一次，避免看到过期数据
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) load();
+  if (!document.hidden) { load(); loadDeals(); }
 });
 </script>
 </body>
