@@ -26,7 +26,7 @@ from app.schemas import (
 )
 from app.crawler import fetch_product, extract_product_code, close_browser, is_taobao_or_jd, fetch_code_from_mall
 from app.notify import send_price_drop, set_key
-from app.config import SERVERCHAN_KEY, CRAWL_INTERVAL_HOURS, CRAWL_SLEEP_SECONDS
+from app.config import WXPUSHER_SPT, CRAWL_INTERVAL_HOURS, CRAWL_SLEEP_SECONDS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ scheduler = BackgroundScheduler()
 async def lifespan(app: FastAPI):
     # 启动: 建表 + 定时任务 + 推送配置
     Base.metadata.create_all(bind=engine)
-    set_key(SERVERCHAN_KEY)
+    set_key(WXPUSHER_SPT)
     # max_instances=1 + coalesce=True：上一轮没跑完时不再叠加新任务
     scheduler.add_job(
         crawl_all_products,
@@ -426,7 +426,7 @@ def _check_and_notify(db: Session, product: Product, old_price: float, new_price
             )
             db.add(notif)
 
-        # 发送 Server酱 通知
+        # 发送微信通知（WxPusher）
         sent = send_price_drop(product.name, product.product_code, old_price, new_price)
         logger.info("Notification sent: %s, result: %s", product.name, sent)
 

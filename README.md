@@ -1,23 +1,23 @@
 # 优衣库价格监控
 
-自动监控优衣库商品价格变动，降价时通过 Server酱 推送微信通知。
+自动监控优衣库商品价格变动，降价时通过 WxPusher 推送微信通知。
 
 ## 功能
 
 - 输入货号查询优衣库商品价格
 - 自动定时检查价格（默认每 3 小时）
-- 价格变动时通过 Server酱 推送微信通知
+- 价格变动时通过 WxPusher 推送微信通知
 - 网页管理界面：监控列表、价格历史、操作日志
 - 支持京东链接自动识别货号
 - Docker 一键部署
 
 ## 快速开始
 
-### 1. 获取 Server酱 Key
+### 1. 获取 WxPusher SPT
 
-1. 访问 https://sct.ftqq.com/
-2. 微信扫码登录
-3. 复制 SendKey
+1. 访问 https://wxpusher.zjiecode.com/
+2. 微信扫码登录，创建应用并关注
+3. 在应用详情页复制 **SPT**（形如 `SPT_xxxxxxxx`）
 
 ### 2. 部署
 
@@ -30,11 +30,11 @@ cd uniqlo-price-monitor
 cp .env.example .env
 ```
 
-编辑 `.env`，填入你的 Server酱 Key：
+编辑 `.env`，填入你的 WxPusher SPT：
 
 ```
 DATABASE_URL=sqlite:////data/data.db
-SERVERCHAN_KEY=SCT你的Key
+WXPUSHER_SPT=SPT你的SPT
 ```
 
 ### 3. Docker 部署（推荐）
@@ -59,14 +59,14 @@ uvicorn app.main:app --host 0.0.0.0 --port 17523
 | 环境变量 | 说明 | 默认值 |
 |---------|------|--------|
 | DATABASE_URL | 数据库连接 | sqlite:///data.db |
-| SERVERCHAN_KEY | Server酱推送 Key | 空（不推送） |
+| WXPUSHER_SPT | WxPusher 推送 SPT | 空（不推送） |
 | CRAWL_SLEEP_SECONDS | 批量爬取时每个商品的间隔秒数 | 3 |
 
 ## 技术栈
 
 - **后端**: FastAPI + SQLAlchemy + SQLite
 - **爬虫**: 直连优衣库官方 JSON API（requests，无浏览器）
-- **通知**: Server酱 (sct.ftqq.com)
+- **通知**: WxPusher (wxpusher.zjiecode.com)
 - **部署**: Docker
 
 ## 爬取实现
@@ -94,7 +94,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 17523
 │   ├── database.py        # 数据库连接
 │   ├── main.py            # FastAPI 主程序
 │   ├── models.py          # 数据模型
-│   ├── notify.py          # Server酱推送
+│   ├── notify.py          # WxPusher 推送
 │   ├── schemas.py         # API 数据模型
 │   └── static/index.html  # 网页前端
 ├── docker-compose.yml
