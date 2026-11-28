@@ -393,10 +393,11 @@ function renderList(){
   }).join('');
 }
 
-/* ---------- 最近一批新降 5 折 ---------- */
+/* ---------- 最近新降 5 折 ---------- */
 function renderNewDeals(){
   const meta = state.dealMeta || {};
   const scanning = !!meta.scanning;
+  const fallback = !!meta.new_fallback;
   const items = state.newDeals || [];
   const el = document.getElementById('newList');
 
@@ -404,13 +405,15 @@ function renderNewDeals(){
   const nb = meta.new_batches || 1;
   document.getElementById('newTime').textContent = scanning
     ? '扫描中…'
-    : (meta.batch_at ? `${relTime(meta.batch_at)}更新${nb > 1 ? ` · 含最近 ${nb} 次变化` : ''}` : '');
+    : fallback
+      ? '尚无新降 · 先看当前折扣最狠的'
+      : (meta.batch_at ? `${relTime(meta.batch_at)}更新${nb > 1 ? ` · 含最近 ${nb} 次变化` : ''}` : '');
 
   if (!items.length) {
     const since = meta.track_since ? fmtTime(meta.track_since) : '';
     el.innerHTML = `<div class="empty" style="padding:34px 0 30px">
       <div class="icon">⏱️</div>
-      <p>${scanning ? '正在和上一轮价格对比…' : '还没检测到新的降价'}</p>
+      <p>${scanning ? '正在和上一轮价格对比…' : '还没有 5 折商品'}</p>
       <p class="hint">${since
         ? `从 ${since} 起每 6 小时对比一次价格 · 有商品跌破 5 折或在 5 折内继续降价，就会出现在这里，并一直保留到下一批出现`
         : '还没建立对比基线，下一轮扫描完成后开始记录'}</p>
@@ -422,17 +425,21 @@ function renderNewDeals(){
     const price = Number(x.price) || 0;
     const off = Math.round((1 - Number(x.discount || 0)) * 100);
     const isNew = x.reason === 'new';
+    const isLower = x.reason === 'lower';
     const before = x.prev_price ? Number(x.prev_price) : Number(x.origin_price) || 0;
     const when = x.changed_at || x.last_drop_at || x.first_deal_at;
+    const tag = isNew ? '<span class="tag tag-new">跌破 5 折</span>'
+      : isLower ? `<span class="tag tag-lower">再降 ¥${money(before - price)}</span>`
+      : '<span class="tag tag-off">已在 5 折</span>';
     return `<div class="item deal">
       ${thumbHtml(x, true)}
       <div class="item-main">
         <a class="item-name" href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.name || '未命名商品')}</a>
         <div class="item-meta">
-          <span class="tag ${isNew ? 'tag-new' : 'tag-lower'}">${isNew ? '跌破 5 折' : `再降 ¥${money(before - price)}`}</span>
+          ${tag}
           <span class="mono">${esc(x.product_code || '')}</span>
           ${x.sex ? `<span class="sep">·</span><span>${esc(x.sex)}</span>` : ''}
-          <span class="sep">·</span><span>${relTime(when)}</span>
+          ${when ? `<span class="sep">·</span><span>${relTime(when)}</span>` : ''}
         </div>
       </div>
       <div class="price-box">
@@ -444,10 +451,15 @@ function renderNewDeals(){
     </div>`;
   }).join('');
 
-  const total = Number(meta.new_total) || items.length;
-  if (total > items.length) {
+  if (fallback) {
     el.insertAdjacentHTML('beforeend',
-      `<p class="new-more">还有 ${total - items.length} 个没列出，可在下方 5 折列表按分类翻看</p>`);
+      `<p class="new-more">这些是当前 5 折里力度最大的，不是新增的降价 · 等出现价格变动，这里会自动换成新降的那批</p>`);
+  } else {
+    const total = Number(meta.new_total) || items.length;
+    if (total > items.length) {
+      el.insertAdjacentHTML('beforeend',
+        `<p class="new-more">还有 ${total - items.length} 个没列出，可在下方 5 折列表按分类翻看</p>`);
+    }
   }
 }
 

@@ -535,6 +535,14 @@ def get_deals(db: Session = Depends(get_db)):
     data["batch_at"] = nd["batch_at"]
     data["new_batches"] = nd["batches"]
     data["track_since"] = track_since(db)
+
+    # 还没抓到任何价格变化时，用当前折扣最狠的几个占位，别让整栏空着
+    # （data["items"] 已按折扣升序，前几个就是最狠的）
+    data["new_fallback"] = not nd["items"]
+    if data["new_fallback"]:
+        data["new_items"] = [dict(x, reason="existing", changed_at=None)
+                             for x in data["items"][:6]]
+        data["new_total"] = len(data["new_items"])
     return data
 
 
