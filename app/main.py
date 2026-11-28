@@ -26,7 +26,7 @@ from app.schemas import (
 )
 from app.crawler import fetch_product, extract_product_code, close_browser, is_taobao_or_jd, fetch_code_from_mall
 from app.notify import send_price_drop, set_key
-from app.config import SERVERCHAN_KEY
+from app.config import SERVERCHAN_KEY, CRAWL_INTERVAL_HOURS, CRAWL_SLEEP_SECONDS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -41,7 +41,16 @@ async def lifespan(app: FastAPI):
     # 启动: 建表 + 定时任务 + 推送配置
     Base.metadata.create_all(bind=engine)
     set_key(SERVERCHAN_KEY)
-    scheduler.add_job(crawl_all_products, "interval", hours=3, id="crawl")
+    # max_instances=1 + coalesce=True：上一轮没跑完时不再叠加新任务
+    scheduler.add_job(
+        crawl_all_products,
+        "interval",
+        hours=CRAWL_INTERVAL_HOURS,
+        id="crawl",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=3600,
+    )
     scheduler.start()
     logger.info("Scheduler started, crawling every 3 hours")
     yield
@@ -329,9 +338,9 @@ def crawl_all_products():
         price_changed = 0
         for i, product in enumerate(products):
             try:
-                # 每个商品间隔30秒，避免请求过快
+                # 每个商品间隔 CRAWL_SLEEP_SECONDS，直连 API 后不需要 30 秒那么久
                 if i > 0:
-                    time.sleep(30)
+                    time.sleep(CRAWL_SLEEP_SECONDS)
 
                 info = fetch_product(product.product_code)
                 if not info:

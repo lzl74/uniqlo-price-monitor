@@ -2,21 +2,13 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# 安装系统依赖（Playwright 需要）
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl wget gnupg \
-    libnss3 libatk-bridge2.0-0 libdrm2 libxcomposite1 libxdamage1 \
-    libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2 \
-    libatspi2.0-0 libcups2 libxshmfence1 \
-    && rm -rf /var/lib/apt/lists/*
+# 直连 API 版本不再需要 Chromium，基础镜像自带依赖即可，无需额外系统包
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
 
-# 安装 Python 依赖
+# 先装依赖，充分利用 Docker 层缓存
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-
-# 安装 Playwright 浏览器
-RUN playwright install chromium
-RUN playwright install-deps chromium
 
 # 复制项目代码
 COPY app/ ./app/

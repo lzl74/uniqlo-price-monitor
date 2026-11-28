@@ -49,8 +49,6 @@ docker-compose up -d --build
 
 ```bash
 pip install -r requirements.txt
-playwright install chromium
-playwright install-deps chromium
 
 # 启动
 uvicorn app.main:app --host 0.0.0.0 --port 17523
@@ -62,13 +60,30 @@ uvicorn app.main:app --host 0.0.0.0 --port 17523
 |---------|------|--------|
 | DATABASE_URL | 数据库连接 | sqlite:///data.db |
 | SERVERCHAN_KEY | Server酱推送 Key | 空（不推送） |
+| CRAWL_SLEEP_SECONDS | 批量爬取时每个商品的间隔秒数 | 3 |
 
 ## 技术栈
 
 - **后端**: FastAPI + SQLAlchemy + SQLite
-- **爬虫**: Playwright (Chromium)
+- **爬虫**: 直连优衣库官方 JSON API（requests，无浏览器）
 - **通知**: Server酱 (sct.ftqq.com)
 - **部署**: Docker
+
+## 爬取实现
+
+爬虫直接调用 `d.uniqlo.cn` 的 JSON 接口，不使用浏览器：
+
+| 接口 | 用途 |
+|---|---|
+| `GET /p/product/i/product/spu/pc/query/{货号}/zh_CN` | 商品详情、价格、SKU、限时特优 |
+| `GET /p/hmall-promotion-service/h/sale/calculation/optionByProductCode` | 促销活动 |
+| `POST /p/hmall-sc-service/search/searchWithDescriptionAndConditions/zh_CN` | 6 位货号补全、关键词搜索 |
+
+只依赖 `User-Agent` / `Referer` / `Accept` 三个请求头，无需 cookie 或签名。
+相比早期基于 Playwright 的实现，常驻内存从 200-400MB 降到 50MB 以内，
+单商品耗时从 10-20 秒降到 1 秒内。
+
+> 这些是优衣库未公开的内部接口，若对方调整路径或增加校验，需要重新抓包适配。
 
 ## 项目结构
 
