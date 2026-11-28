@@ -1,11 +1,11 @@
-"""全站折扣扫描：把优衣库在售商品翻一遍，挑出 5 折以下的成人款。
+"""全站折扣扫描：把优衣库在售商品翻一遍，挑出 5 折以下的商品，并按男装/女装/童装分类。
 
 数据来源是站内搜索接口（`_search`）——它一次能返回 100 个商品，且自带
 `originPrice`（原价）和 `minPrice`（当前实际最低售价），两者相除就是折扣，
 不需要逐个商品请求详情。全站约 2200 个商品 / 22 页，跑完约 30-40 秒。
 
 结果按 6 位货号去重（同一货号的多个配色只留最便宜的那条），落库缓存，
-接口直接读缓存，前端不用等扫描。
+接口直接读缓存，前端按分类筛选，不用等扫描。
 """
 
 import json
@@ -29,10 +29,24 @@ PAGE_SLEEP = 0.8      # 翻页间隔，避免连续请求被限流
 MAX_PAGES = 60        # 兜底：正常 22 页就到底了
 
 
-def _is_kid(item: dict) -> bool:
-    """童装 / 婴幼儿。只认性别字段，不看商品名，避免误杀成人款。"""
+def _category(item: dict) -> str:
+    """把商品归到 men / women / kids / other。
+
+    注意「女装/男女同款」里也有个"男"字，不能简单地按包含关系判断，
+    先看字段开头的主词，再退化成包含判断。
+    """
     s = f"{item.get('sex4zhCN') or ''}{item.get('sex') or ''}"
-    return any(w in s for w in KID_WORDS)
+    if any(w in s for w in KID_WORDS):
+        return "kids"
+    if s.startswith("女装") or s.startswith("女款"):
+        return "women"
+    if s.startswith("男装") or s.startswith("男款"):
+        return "men"
+    if "女" in s and "男" not in s:
+        return "women"
+    if "男" in s:
+        return "men"
+    return "other"
 
 
 def _image_url(item: dict) -> str:
@@ -52,6 +66,7 @@ def _to_deal(item: dict) -> dict:
         "internal_code": pc,
         "name": item.get("name") or item.get("name4zhCN") or "",
         "sex": item.get("sex4zhCN") or "",
+        "category": _category(item),
         "origin_price": origin,
         "price": price,
         "discount": round(price / origin, 3) if origin else 0,
@@ -63,7 +78,7 @@ def _to_deal(item: dict) -> dict:
 
 
 def scan_deals() -> dict:
-    """翻全站商品目录，返回 5 折以下的成人款（按折扣从低到高）。"""
+    """翻全站商品目录，返回 5 折以下的商品（含童装，按折扣从低到高）。"""
     best = {}       # 6 位货号 -> 折扣最低的那条
     scanned = 0
     pages = 0
@@ -77,8 +92,6 @@ def scan_deals() -> dict:
 
         for item in products:
             try:
-                if _is_kid(item):
-                    continue
                 origin = float(item.get("originPrice") or 0)
                 price = float(item.get("minPrice") or 0)
                 if origin <= 0 or price <= 0 or price / origin > DISCOUNT_THRESHOLD:

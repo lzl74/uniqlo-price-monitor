@@ -131,7 +131,16 @@ body{
 .deals-card{margin-top:16px}
 .deal-bar{display:flex;align-items:center;gap:10px}
 .deal-time{font-size:12px;color:#a8a8b0;font-variant-numeric:tabular-nums}
-.deal-hint{font-size:12px;color:#a8a8b0;padding:0 0 6px}
+.deal-tabs{display:flex;gap:7px;flex-wrap:wrap;padding:2px 0 10px}
+.deal-tab{
+  border:1px solid #e6e6ea;background:#fff;border-radius:20px;padding:5px 13px;
+  font-size:13px;font-family:inherit;color:#595959;cursor:pointer;transition:all .15s;
+  display:inline-flex;align-items:center;gap:5px;
+}
+.deal-tab:hover:not(.on){background:#fafafb;border-color:#d8d8dc}
+.deal-tab.on{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.deal-tab .n{font-size:11.5px;font-variant-numeric:tabular-nums;opacity:.8}
+.deal-tab.on .n{opacity:.9}
 .off{font-size:11.5px;font-weight:600;color:#fff;background:var(--red);padding:1px 6px;border-radius:5px}
 .deal .now{color:var(--red)}
 .more-wrap{text-align:center;padding:14px 0 12px}
@@ -225,7 +234,7 @@ body{
         <button class="btn ghost sm" id="btnScan" onclick="scanDeals()">重新扫描</button>
       </div>
     </div>
-    <p class="deal-hint">全站商品扫描 · 不含童装/婴幼儿 · 按折扣从低到高</p>
+    <div class="deal-tabs" id="dealTabs"></div>
     <div id="dealList"></div>
     <div class="more-wrap"><button class="btn ghost sm" id="btnMore" onclick="moreDeals()" style="display:none"></button></div>
   </section>
@@ -246,7 +255,7 @@ body{
 
 <script>
 const API = location.origin;
-let state = { watches: [], deals: [], dealMeta: {}, dealShown: 30 };
+let state = { watches: [], deals: [], dealMeta: {}, dealShown: 30, dealCat: 'men' };
 const DEAL_STEP = 30;
 
 /* ---------- 工具 ---------- */
@@ -370,8 +379,21 @@ function renderList(){
 }
 
 /* ---------- 5 折以下 ---------- */
+const DEAL_CATS = [
+  { key: 'men', label: '男装' },
+  { key: 'women', label: '女装' },
+  { key: 'kids', label: '童装' },
+  { key: 'all', label: '全部' },
+];
+
 let dealTimer = null;
 let dealPollLeft = 0;
+
+// 当前分类下的商品（'all' 不筛）
+function dealItems(){
+  const all = state.deals || [];
+  return state.dealCat === 'all' ? all : all.filter(x => x.category === state.dealCat);
+}
 
 async function loadDeals(){
   try {
@@ -396,31 +418,52 @@ function money(v){
   return Number.isInteger(n) ? n : n.toFixed(1);
 }
 
+function renderDealTabs(){
+  const counts = { men: 0, women: 0, kids: 0, all: 0 };
+  (state.deals || []).forEach(x => {
+    counts.all++;
+    if (counts[x.category] !== undefined) counts[x.category]++;
+  });
+  document.getElementById('dealTabs').innerHTML = DEAL_CATS.map(c => {
+    const on = state.dealCat === c.key ? ' on' : '';
+    return `<button class="deal-tab${on}" onclick="setDealCat('${c.key}')">${c.label}<span class="n">${counts[c.key]}</span></button>`;
+  }).join('');
+}
+
+function setDealCat(cat){
+  if (state.dealCat === cat) return;
+  state.dealCat = cat;
+  state.dealShown = DEAL_STEP;
+  renderDeals();
+}
+
 function renderDeals(){
   const meta = state.dealMeta || {};
   const scanning = !!meta.scanning;
+  const items = dealItems();
   const el = document.getElementById('dealList');
   const btn = document.getElementById('btnScan');
   const more = document.getElementById('btnMore');
 
-  document.getElementById('dealCount').textContent = state.deals.length;
+  renderDealTabs();
+  document.getElementById('dealCount').textContent = items.length;
   document.getElementById('dealTime').textContent = meta.updated_at
     ? `${scanning ? '扫描中…' : '更新于'} ${relTime(meta.updated_at)}`
     : (scanning ? '扫描中…' : '');
   btn.disabled = scanning;
   btn.textContent = scanning ? '扫描中' : '重新扫描';
 
-  if (!state.deals.length) {
+  if (!items.length) {
     el.innerHTML = `<div class="empty" style="padding:38px 0 34px">
       <div class="icon">🏷️</div>
-      <p>${scanning ? '正在扫描全站商品…' : '暂时没有 5 折以下的商品'}</p>
-      <p class="hint">${scanning ? '全站约 2200 个商品，十几款一页，40 秒左右' : '点右上角「重新扫描」再试一次'}</p>
+      <p>${scanning ? '正在扫描全站商品…' : '这个分类暂时没有 5 折以下的商品'}</p>
+      <p class="hint">${scanning ? '全站约 2200 个商品，40 秒左右' : '换个分类看看，或点右上角「重新扫描」'}</p>
     </div>`;
     more.style.display = 'none';
     return;
   }
 
-  const shown = state.deals.slice(0, state.dealShown);
+  const shown = items.slice(0, state.dealShown);
   el.innerHTML = shown.map(x => {
     const off = Math.round((1 - Number(x.discount || 0)) * 100);
     return `<div class="item deal">
@@ -442,7 +485,7 @@ function renderDeals(){
     </div>`;
   }).join('');
 
-  const rest = state.deals.length - shown.length;
+  const rest = items.length - shown.length;
   more.style.display = rest > 0 ? 'inline-block' : 'none';
   more.textContent = `加载更多（还有 ${rest} 个）`;
 }
