@@ -11,7 +11,7 @@
 import json
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.crawler import _search, IMAGE_BASE
 
@@ -19,6 +19,9 @@ logger = logging.getLogger(__name__)
 
 # 折扣阈值：现价 / 原价 <= 0.5 即 5 折以下
 DISCOUNT_THRESHOLD = 0.5
+
+# 「最近新降」的观察窗口（小时）
+NEW_WINDOW_HOURS = 24
 
 # 童装判定：搜索结果的 sex4zhCN / sex 字段值形如
 # 「女装」「男装/男女同款」「童装男童女童」「婴幼儿宝宝」「男装/男女同款亲子」…
@@ -150,3 +153,141 @@ def load_snapshot(db) -> dict:
     except Exception:
         data = {"updated_at": None, "total_scanned": 0, "pages": 0, "count": 0, "items": []}
     return data
+
+
+# ============================================================
+# 状态跟踪：判断「最近一天内降到 5 折以下」
+# ============================================================
+
+TRACK_KEEP_DAYS = 30       # 已涨回原价的记录保留多久（超过就删，控制表体积）
+
+
+def update_tracks(db, items: list) -> dict:
+    """把本轮 5 折商品同步进 deal_track，返回本轮新进入 / 再降的数量。
+
+    和上一轮的价格做对比，这是唯一能判断「新降」的可靠依据——搜索接口
+    只给当前价和原价，没有历史，所以第一轮只能是基线。
+    """
+    from app.models import DealTrack, DealMeta
+    from sqlalchemy import or_
+
+    now = datetime.utcnow()
+    tracked = {t.product_code: t for t in db.query(DealTrack).all()}
+    baseline = not tracked          # 空表 → 这一轮只建基线
+    entered = 0
+    dropped = 0
+    current = set()
+
+    for d in items:
+        code = d["product_code"]
+        if not code:
+            continue
+        current.add(code)
+
+        t = tracked.get(code)
+        is_new_row = t is None
+        if is_new_row:
+            t = DealTrack(product_code=code)
+            db.add(t)
+
+        if is_new_row or t.left_at:
+            # 新进入 5 折区（含涨回去之后又跌回来）
+            if not baseline:
+                t.first_deal_at = now
+                t.last_drop_at = now
+                entered += 1
+            t.left_at = None
+        elif t.price and d["price"] < float(t.price) - 1e-9:
+            # 本来就在 5 折里，这轮又便宜了
+            t.prev_price = float(t.price)
+            t.last_drop_at = now
+            dropped += 1
+
+        t.name = d["name"]
+        t.sex = d["sex"]
+        t.category = d["category"]
+        t.origin_price = d["origin_price"]
+        t.discount = d["discount"]
+        t.image_url = d["image_url"]
+        t.url = d["url"]
+        t.time_limited = bool(d["time_limited"])
+        t.price = d["price"]
+        t.last_seen_at = now
+
+    # 本轮不在 5 折里的，标记离开（涨回原价了）
+    for code, t in tracked.items():
+        if code not in current and not t.left_at:
+            t.left_at = now
+
+    if baseline:
+        if not db.query(DealMeta).filter(DealMeta.key == "track_since").first():
+            db.add(DealMeta(key="track_since", value=now.isoformat()))
+
+    # 清理很久以前就涨回去的记录
+    db.query(DealTrack).filter(
+        DealTrack.left_at.isnot(None),
+        DealTrack.left_at < now - timedelta(days=TRACK_KEEP_DAYS),
+    ).delete(synchronize_session=False)
+
+    db.commit()
+    logger.info("deal track: baseline=%s entered=%d dropped=%d tracked=%d",
+                baseline, entered, dropped, len(current))
+    return {"baseline": baseline, "entered": entered, "dropped": dropped}
+
+
+def track_since(db):
+    """返回基线建立时间（ISO 字符串），用于前端空态提示。"""
+    from app.models import DealMeta
+
+    m = db.query(DealMeta).filter(DealMeta.key == "track_since").first()
+    return m.value if m else None
+
+
+def load_new_deals(db, hours: int = NEW_WINDOW_HOURS) -> list:
+    """最近 hours 小时内「降到 5 折以下」的商品。
+
+    两类都算：
+    - new：上一轮还不是 5 折，这一轮跌进来了
+    - lower：本来就在 5 折里，但价格又降了（prev_price 是降之前的价格）
+    """
+    from app.models import DealTrack
+    from sqlalchemy import or_
+
+    since = datetime.utcnow() - timedelta(hours=hours)
+    rows = (
+        db.query(DealTrack)
+        .filter(
+            # 已经涨回 5 折以上的不列（价格是旧的，列出来会误导）
+            DealTrack.left_at.is_(None),
+            or_(
+                DealTrack.first_deal_at >= since,
+                DealTrack.last_drop_at >= since,
+            ),
+        )
+        .all()
+    )
+
+    out = []
+    for t in rows:
+        new_in = bool(t.first_deal_at and t.first_deal_at >= since)
+        prev = float(t.prev_price) if t.prev_price else None
+        out.append({
+            "product_code": t.product_code,
+            "name": t.name,
+            "sex": t.sex,
+            "category": t.category,
+            "origin_price": float(t.origin_price or 0),
+            "price": float(t.price or 0),
+            "prev_price": prev if prev and prev > float(t.price or 0) else None,
+            "discount": float(t.discount or 0),
+            "image_url": t.image_url,
+            "url": t.url,
+            "time_limited": bool(t.time_limited),
+            "first_deal_at": t.first_deal_at.isoformat() if t.first_deal_at else None,
+            "last_drop_at": t.last_drop_at.isoformat() if t.last_drop_at else None,
+            "reason": "new" if new_in else "lower",
+        })
+
+    # 最新的变化排前面
+    out.sort(key=lambda x: x["first_deal_at"] or x["last_drop_at"] or "", reverse=True)
+    return out

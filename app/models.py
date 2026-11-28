@@ -119,3 +119,48 @@ class DealSnapshot(Base):
     total_scanned = Column(Integer, default=0)
     count = Column(Integer, default=0)
     payload = Column(Text, default="")  # 整个扫描结果（JSON）
+
+
+class DealTrack(Base):
+    """逐个商品跟踪 5 折状态，用来算「最近一天内降到 5 折以下」。
+
+    每轮全站扫描后更新一次：
+    - 第一次看到它处于 5 折以下（或离开后又回来）→ 记 first_deal_at
+    - 仍在 5 折以下但价格更低 → 记 last_drop_at，prev_price 存降价前的价格
+    - 本轮不在 5 折以下但之前记过 → 记 left_at
+
+    表为空时的第一次扫描只建立基线（first_deal_at 留空），否则满屏商品
+    都会被算成「刚刚降价」，一上来就是 240 条假数据。
+    """
+
+    __tablename__ = "deal_track"
+
+    product_code = Column(String(16), primary_key=True)
+    name = Column(String(128), default="")
+    sex = Column(String(32), default="")
+    category = Column(String(8), default="")
+    origin_price = Column(Float, default=0)
+    price = Column(Float, default=0)
+    prev_price = Column(Float, nullable=True)      # 上一轮的价格（降价前的价格）
+    discount = Column(Float, default=0)
+    image_url = Column(String(512), default="")
+    url = Column(String(512), default="")
+    time_limited = Column(Boolean, default=False)
+    first_deal_at = Column(DateTime, nullable=True)  # 首次跌破 5 折的时间
+    last_drop_at = Column(DateTime, nullable=True)   # 最近一次在 5 折内继续降价的时间
+    last_seen_at = Column(DateTime, nullable=True)
+    left_at = Column(DateTime, nullable=True)        # 涨回 5 折以上的时间
+
+    __table_args__ = (
+        Index("ix_deal_track_first", "first_deal_at"),
+        Index("ix_deal_track_left", "left_at"),
+    )
+
+
+class DealMeta(Base):
+    """键值小表：存折扣跟踪的基线时间等零碎状态。"""
+
+    __tablename__ = "deal_meta"
+
+    key = Column(String(32), primary_key=True)
+    value = Column(String(128), default="")

@@ -27,7 +27,10 @@ from app.schemas import (
 )
 from app.crawler import fetch_product, extract_product_code, close_browser, is_taobao_or_jd, fetch_code_from_mall
 from app.notify import send_price_drop, set_key
-from app.deals import scan_deals, save_snapshot, load_snapshot
+from app.deals import (
+    scan_deals, save_snapshot, load_snapshot,
+    update_tracks, load_new_deals, track_since, NEW_WINDOW_HOURS,
+)
 from app.config import WXPUSHER_SPT, CRAWL_INTERVAL_HOURS, CRAWL_SLEEP_SECONDS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -496,8 +499,11 @@ def _run_deal_scan():
     try:
         data = scan_deals()
         save_snapshot(db, data)
+        # 和上一轮对比，记下哪些是这轮新跌进 5 折的
+        track = update_tracks(db, data["items"])
         add_log(db, "scan_deals",
-                f"全站扫描完成：{data['total_scanned']} 个商品，{data['count']} 个 5 折以下")
+                f"全站扫描完成：{data['total_scanned']} 个商品，{data['count']} 个 5 折以下"
+                f"（新降 {track['entered']}，再降 {track['dropped']}）")
     except Exception as e:
         logger.exception("deal scan failed")
         _scan_state["error"] = str(e)
@@ -515,10 +521,17 @@ def _start_deal_scan():
 
 @app.get("/api/deals")
 def get_deals(db: Session = Depends(get_db)):
-    """读 5 折商品缓存；scanning 表示后台正在重新扫描。"""
+    """读 5 折商品缓存 + 最近 24 小时新降列表；scanning 表示后台正在重新扫描。"""
     data = load_snapshot(db)
     data["scanning"] = _scan_state["scanning"]
     data["error"] = _scan_state["error"]
+    try:
+        data["new_items"] = load_new_deals(db, NEW_WINDOW_HOURS)
+    except Exception:
+        logger.exception("load new deals failed")
+        data["new_items"] = []
+    data["new_window_hours"] = NEW_WINDOW_HOURS
+    data["track_since"] = track_since(db)
     return data
 
 

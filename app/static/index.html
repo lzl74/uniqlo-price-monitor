@@ -145,6 +145,12 @@ body{
 .deal .now{color:var(--red)}
 .more-wrap{text-align:center;padding:14px 0 12px}
 
+/* 近 24 小时新降一栏 */
+.chip-new{background:#fff0f0;color:var(--red-strong)}
+.tag-new{background:var(--red);color:#fff}
+.tag-lower{background:#fff6e8;color:#a8650a;border:1px solid #ffe0b3}
+.new-time{font-size:11.5px;color:#b0b0b8;margin-left:2px}
+
 /* 弹层 */
 .overlay{
   position:fixed;inset:0;background:rgba(20,20,24,.42);backdrop-filter:blur(2px);
@@ -228,6 +234,14 @@ body{
 
   <section class="card deals-card">
     <div class="list-head">
+      <h2>近 24 小时新降 5 折 <span class="chip chip-new" id="newCount">0</span></h2>
+      <span class="deal-time" id="newTime"></span>
+    </div>
+    <div id="newList"></div>
+  </section>
+
+  <section class="card deals-card">
+    <div class="list-head">
       <h2>5 折以下 <span class="chip" id="dealCount">0</span></h2>
       <div class="deal-bar">
         <span class="deal-time" id="dealTime"></span>
@@ -255,7 +269,7 @@ body{
 
 <script>
 const API = location.origin;
-let state = { watches: [], deals: [], dealMeta: {}, dealShown: 30, dealCat: 'men' };
+let state = { watches: [], deals: [], newDeals: [], dealMeta: {}, dealShown: 30, dealCat: 'men' };
 const DEAL_STEP = 30;
 
 /* ---------- 工具 ---------- */
@@ -378,6 +392,58 @@ function renderList(){
   }).join('');
 }
 
+/* ---------- 近 24 小时新降 5 折 ---------- */
+function renderNewDeals(){
+  const meta = state.dealMeta || {};
+  const scanning = !!meta.scanning;
+  const items = state.newDeals || [];
+  const win = meta.new_window_hours || 24;
+  const el = document.getElementById('newList');
+
+  document.getElementById('newCount').textContent = items.length;
+  document.getElementById('newTime').textContent = meta.updated_at
+    ? `${scanning ? '扫描中…' : '对比于'} ${relTime(meta.updated_at)}`
+    : (scanning ? '扫描中…' : '');
+
+  if (!items.length) {
+    const since = meta.track_since ? fmtTime(meta.track_since) : '';
+    el.innerHTML = `<div class="empty" style="padding:34px 0 30px">
+      <div class="icon">⏱️</div>
+      <p>${scanning ? '正在和上一轮价格对比…' : `最近 ${win} 小时没有新的降价`}</p>
+      <p class="hint">${since
+        ? `从 ${since} 起记录变化 · 商品跌破 5 折、或在 5 折内继续降价时会出现在这里`
+        : '还没建立对比基线，下一轮扫描完成后开始记录'}</p>
+    </div>`;
+    return;
+  }
+
+  el.innerHTML = items.map(x => {
+    const price = Number(x.price) || 0;
+    const off = Math.round((1 - Number(x.discount || 0)) * 100);
+    const isNew = x.reason === 'new';
+    const before = x.prev_price ? Number(x.prev_price) : Number(x.origin_price) || 0;
+    const when = x.first_deal_at || x.last_drop_at;
+    return `<div class="item deal">
+      ${thumbHtml(x, true)}
+      <div class="item-main">
+        <a class="item-name" href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.name || '未命名商品')}</a>
+        <div class="item-meta">
+          <span class="tag ${isNew ? 'tag-new' : 'tag-lower'}">${isNew ? '跌破 5 折' : `再降 ¥${money(before - price)}`}</span>
+          <span class="mono">${esc(x.product_code || '')}</span>
+          ${x.sex ? `<span class="sep">·</span><span>${esc(x.sex)}</span>` : ''}
+          <span class="sep">·</span><span>${relTime(when)}</span>
+        </div>
+      </div>
+      <div class="price-box">
+        <span class="now">¥${money(price)}</span>
+        ${before > price ? `<span class="was">¥${money(before)}</span>` : ''}
+        <span class="off">-${off}%</span>
+      </div>
+      <a class="link-btn" href="${esc(x.url || '#')}" target="_blank" rel="noopener">去看看</a>
+    </div>`;
+  }).join('');
+}
+
 /* ---------- 5 折以下 ---------- */
 const DEAL_CATS = [
   { key: 'men', label: '男装' },
@@ -408,9 +474,11 @@ async function loadDeals(){
 
 function applyDeals(d){
   state.deals = d.items || [];
+  state.newDeals = d.new_items || [];
   state.dealMeta = d;
   if (state.dealShown < DEAL_STEP) state.dealShown = DEAL_STEP;
   renderDeals();
+  renderNewDeals();
 }
 
 function money(v){
