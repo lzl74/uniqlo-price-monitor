@@ -29,7 +29,7 @@ from app.crawler import fetch_product, extract_product_code, close_browser, is_t
 from app.notify import send_price_drop, set_key
 from app.deals import (
     scan_deals, save_snapshot, load_snapshot,
-    update_tracks, load_new_deals, track_since, NEW_WINDOW_HOURS,
+    update_tracks, load_new_deals, track_since,
 )
 from app.config import WXPUSHER_SPT, CRAWL_INTERVAL_HOURS, CRAWL_SLEEP_SECONDS
 
@@ -521,16 +521,19 @@ def _start_deal_scan():
 
 @app.get("/api/deals")
 def get_deals(db: Session = Depends(get_db)):
-    """读 5 折商品缓存 + 最近 24 小时新降列表；scanning 表示后台正在重新扫描。"""
+    """读 5 折商品缓存 + 最近一批降价的商品；scanning 表示后台正在重新扫描。"""
     data = load_snapshot(db)
     data["scanning"] = _scan_state["scanning"]
     data["error"] = _scan_state["error"]
     try:
-        data["new_items"] = load_new_deals(db, NEW_WINDOW_HOURS)
+        nd = load_new_deals(db)
     except Exception:
         logger.exception("load new deals failed")
-        data["new_items"] = []
-    data["new_window_hours"] = NEW_WINDOW_HOURS
+        nd = {"items": [], "total": 0, "batch_at": None, "batches": 0}
+    data["new_items"] = nd["items"]
+    data["new_total"] = nd.get("total", len(nd["items"]))
+    data["batch_at"] = nd["batch_at"]
+    data["new_batches"] = nd["batches"]
     data["track_since"] = track_since(db)
     return data
 

@@ -20,9 +20,6 @@ logger = logging.getLogger(__name__)
 # 折扣阈值：现价 / 原价 <= 0.5 即 5 折以下
 DISCOUNT_THRESHOLD = 0.5
 
-# 「最近新降」的观察窗口（小时）
-NEW_WINDOW_HOURS = 24
-
 # 童装判定：搜索结果的 sex4zhCN / sex 字段值形如
 # 「女装」「男装/男女同款」「童装男童女童」「婴幼儿宝宝」「男装/男女同款亲子」…
 KID_WORDS = ("童装", "婴幼儿", "宝宝", "婴儿", "幼儿", "儿童", "KIDS", "BABY", "KID")
@@ -160,6 +157,7 @@ def load_snapshot(db) -> dict:
 # ============================================================
 
 TRACK_KEEP_DAYS = 30       # 已涨回原价的记录保留多久（超过就删，控制表体积）
+MAX_NEW_ROWS = 24          # 「最近新降」一栏最多显示多少条，多了往下翻看全量列表
 
 
 def update_tracks(db, items: list) -> dict:
@@ -243,51 +241,72 @@ def track_since(db):
     return m.value if m else None
 
 
-def load_new_deals(db, hours: int = NEW_WINDOW_HOURS) -> list:
-    """最近 hours 小时内「降到 5 折以下」的商品。
+def load_new_deals(db, min_rows: int = 6, max_batches: int = 4) -> dict:
+    """最近一批「降价」的商品，一直保留到下一批变化出现才替换。
 
-    两类都算：
-    - new：上一轮还不是 5 折，这一轮跌进来了
-    - lower：本来就在 5 折里，但价格又降了（prev_price 是降之前的价格）
+    不做时间窗口过滤——一天的窗口会让栏目在没变化的几天里变空。
+    这里按「批次」取：同一轮扫描检测到的变化时间戳相同，算一批；
+    从那批最新的开始往回拿，拿够 min_rows 条（或 max_batches 批）就停，
+    免得某轮只降了 1 件时栏目看着空。
     """
     from app.models import DealTrack
-    from sqlalchemy import or_
 
-    since = datetime.utcnow() - timedelta(hours=hours)
-    rows = (
-        db.query(DealTrack)
-        .filter(
-            # 已经涨回 5 折以上的不列（价格是旧的，列出来会误导）
-            DealTrack.left_at.is_(None),
-            or_(
-                DealTrack.first_deal_at >= since,
-                DealTrack.last_drop_at >= since,
-            ),
-        )
-        .all()
-    )
+    rows = db.query(DealTrack).filter(DealTrack.left_at.is_(None)).all()
+
+    # 按变化时间戳分组：ts -> {货号: (记录, 'new'|'lower')}
+    # 先按 first_deal_at 归为 new，再用 setdefault 补 lower，
+    # 这样「刚跌破 5 折」那批不会被同一条记录的 last_drop_at 覆盖成 lower
+    batches = {}
+    for t in rows:
+        if t.first_deal_at:
+            batches.setdefault(t.first_deal_at, {}).setdefault(t.product_code, (t, "new"))
+        if t.last_drop_at:
+            batches.setdefault(t.last_drop_at, {}).setdefault(t.product_code, (t, "lower"))
+
+    if not batches:
+        return {"items": [], "batch_at": None, "batches": 0}
+
+    ordered = sorted(batches.keys(), reverse=True)
+    picked = {}         # 货号 -> (记录, reason, 变化时间)
+    used = 0
+    for ts in ordered[:max_batches]:
+        for code, (t, reason) in batches[ts].items():
+            if code in picked:      # 同一商品以更新的那批为准，不重复
+                continue
+            picked[code] = (t, reason, ts)
+        used += 1
+        if len(picked) >= min_rows:
+            break
 
     out = []
-    for t in rows:
-        new_in = bool(t.first_deal_at and t.first_deal_at >= since)
+    for code, (t, reason, ts) in picked.items():
         prev = float(t.prev_price) if t.prev_price else None
+        price = float(t.price or 0)
         out.append({
             "product_code": t.product_code,
             "name": t.name,
             "sex": t.sex,
             "category": t.category,
             "origin_price": float(t.origin_price or 0),
-            "price": float(t.price or 0),
-            "prev_price": prev if prev and prev > float(t.price or 0) else None,
+            "price": price,
+            # 只有「再降」才有降价前的价格；「跌破 5 折」用原价划线
+            "prev_price": prev if prev and prev > price and reason == "lower" else None,
             "discount": float(t.discount or 0),
             "image_url": t.image_url,
             "url": t.url,
             "time_limited": bool(t.time_limited),
             "first_deal_at": t.first_deal_at.isoformat() if t.first_deal_at else None,
             "last_drop_at": t.last_drop_at.isoformat() if t.last_drop_at else None,
-            "reason": "new" if new_in else "lower",
+            "changed_at": ts.isoformat(),
+            "reason": reason,
         })
 
-    # 最新的变化排前面
-    out.sort(key=lambda x: x["first_deal_at"] or x["last_drop_at"] or "", reverse=True)
-    return out
+    # 同一批内：折扣最狠的在前
+    out.sort(key=lambda x: (x["discount"], -x["price"]))
+    total = len(out)
+    return {
+        "items": out[:MAX_NEW_ROWS],
+        "total": total,
+        "batch_at": ordered[0].isoformat(),
+        "batches": used,
+    }
