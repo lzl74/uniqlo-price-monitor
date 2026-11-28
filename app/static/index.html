@@ -346,7 +346,9 @@ async function addProduct(){
       input.value = '';
       await load();
     } else {
-      showMsg('err', data.detail || '添加失败，请检查货号');
+      const detail = data.detail || '添加失败，请检查货号';
+      const dup = detail.includes('已在监控列表');
+      showMsg(dup ? 'info' : 'err', detail);
     }
   } catch (e) {
     showMsg('err', '网络错误，请重试');
