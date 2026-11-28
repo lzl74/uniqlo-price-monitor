@@ -23,6 +23,7 @@ from requests.adapters import HTTPAdapter
 logger = logging.getLogger(__name__)
 
 BASE = "https://d.uniqlo.cn"
+IMAGE_BASE = "https://www.uniqlo.cn"
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -88,12 +89,10 @@ def _get_detail(code: str) -> Optional[dict]:
     return None
 
 
-def _search_full_code(keyword: str) -> Optional[str]:
-    """用货号或关键词搜索，返回匹配商品的完整 productCode。
+def _search(keyword: str) -> list:
+    """站内搜索，返回商品列表（失败返回空列表）。
 
-    搜索结果每条都带 `code` 字段（就是 6 位商品货号），用它做精确校验：
-    数字输入必须命中 `code` 完全相等，否则视为无效货号（站内搜索是模糊的，
-    例如 479000 会返回一堆牛仔裤，不能直接取第一条）。
+    每条结果带 `code`（6 位货号）、`productCode`（内部货号）、`mainPic`（主图相对路径）。
     """
     url = f"{BASE}/p/hmall-sc-service/search/searchWithDescriptionAndConditions/zh_CN"
     payload = {
@@ -124,31 +123,78 @@ def _search_full_code(keyword: str) -> Optional[str]:
         # 商品列表在 resp[1]，resp[0] 是筛选项、resp[2] 是分页信息、resp[3] 可能为空
         resp_list = resp.get("resp") or []
         products = resp_list[1] if len(resp_list) > 1 and isinstance(resp_list[1], list) else []
-        if not products:
-            return None
-
-        text = str(keyword).strip()
-        digits = re.sub(r"\D", "", text)
-        numeric = bool(digits) and digits == text
-
-        # 1) 精确命中商品货号
-        for item in products:
-            if digits and str(item.get("code", "")).strip() == digits:
-                return item.get("productCode")
-
-        # 2) 纯数字但没有任何精确命中 → 无效货号，宁可失败也不返回错商品
-        if numeric:
-            return None
-
-        # 3) 关键词搜索：取第一条
-        return products[0].get("productCode")
+        return products
     except Exception as e:
-        logger.error("search code error: %s", e)
-    return None
+        logger.error("search error (%s): %s", keyword, e)
+    return []
 
 
-def fetch_product(product_code: str) -> Optional[dict]:
-    """查询单个商品信息（直连 API，无浏览器）。"""
+def _search_full_code(keyword: str) -> Optional[str]:
+    """用货号或关键词搜索，返回匹配商品的完整 productCode。
+
+    搜索结果每条都带 `code` 字段（就是 6 位商品货号），用它做精确校验：
+    数字输入必须命中 `code` 完全相等，否则视为无效货号（站内搜索是模糊的，
+    例如 479000 会返回一堆牛仔裤，不能直接取第一条）。
+    """
+    products = _search(keyword)
+    if not products:
+        return None
+
+    text = str(keyword).strip()
+    digits = re.sub(r"\D", "", text)
+    numeric = bool(digits) and digits == text
+
+    # 1) 精确命中商品货号
+    for item in products:
+        if digits and str(item.get("code", "")).strip() == digits:
+            return item.get("productCode")
+
+    # 2) 纯数字但没有任何精确命中 → 无效货号，宁可失败也不返回错商品
+    if numeric:
+        return None
+
+    # 3) 关键词搜索：取第一条
+    return products[0].get("productCode")
+
+
+def _fetch_main_pic(internal_code: str, public_code: str = "", name: str = "") -> str:
+    """取商品主图，返回完整图片地址；拿不到返回空串。
+
+    详情接口不返回图片，只有搜索接口的 `mainPic` 字段有（形如
+    /hmall/test/u0000000075222/main/first/561/1.jpg，需拼上 www.uniqlo.cn）。
+
+    搜索只能用「6 位货号」或「商品名」当关键词——内部货号 u0000000073369
+    搜索是搜不到的，而且它和 6 位货号没有派生关系（487589 ↔ u0000000073369）。
+    同一 6 位货号会有多个配色（productCode 不同），必须用 productCode 精确匹配，
+    否则会把别的配色图贴上来。
+    """
+    code = (internal_code or "").strip()
+    if not code:
+        return ""
+
+    keywords = []
+    pc = (public_code or "").strip()
+    if re.fullmatch(r"\d{6}", pc):
+        keywords.append(pc)
+    if name:
+        keywords.append(name.strip()[:40])
+
+    for kw in keywords:
+        for item in _search(kw):
+            if str(item.get("productCode", "")).strip() != code:
+                continue
+            pic = (item.get("mainPic") or "").strip()
+            if pic:
+                return IMAGE_BASE + pic if pic.startswith("/") else pic
+    return ""
+
+
+def fetch_product(product_code: str, with_image: bool = False, image_code: str = "") -> Optional[dict]:
+    """查询单个商品信息（直连 API，无浏览器）。
+
+    with_image=True 时额外调一次搜索接口取主图（详情接口不含图片）。
+    image_code 传 6 位货号能更准地命中图片；库里已有图时调用方应传 False，省掉这次请求。
+    """
     raw = (product_code or "").strip()
     if not raw:
         return None
@@ -189,7 +235,14 @@ def fetch_product(product_code: str) -> Optional[dict]:
         "productCode": code,
         "href": f"https://www.uniqlo.cn/product-detail.html?productCode={code}",
     }
-    return _parse(api_data, link_info)
+    parsed = _parse(api_data, link_info)
+    if parsed and with_image:
+        parsed["image_url"] = _fetch_main_pic(
+            parsed.get("internal_code") or code,
+            public_code=image_code or raw,
+            name=parsed.get("name", ""),
+        )
+    return parsed
 
 
 def _parse(api_data: dict, link_info: dict) -> Optional[dict]:
@@ -238,6 +291,7 @@ def _parse(api_data: dict, link_info: dict) -> Optional[dict]:
         "is_active": summary.get("inactive", "Y") == "N",
         "time_limited": time_limited,
         "promotions": promotions,
+        "image_url": "",
         "url": link_info.get("href", ""),
     }
 

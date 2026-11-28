@@ -24,6 +24,7 @@ body{
 .topbar-inner{display:flex;align-items:center;justify-content:space-between;height:56px}
 .brand{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:600;letter-spacing:.2px}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 3px rgba(232,64,64,.13)}
+.topbar-note{font-size:12.5px;color:#a0a0a8}
 
 /* 统计 */
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}
@@ -75,9 +76,20 @@ body{
 
 /* 列表项 */
 .item{
-  display:flex;align-items:center;gap:14px;padding:15px 0;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:13px;padding:15px 0;border-bottom:1px solid var(--line);
 }
 .item:last-child{border-bottom:none}
+
+/* 商品图 */
+.thumb{
+  width:56px;height:70px;flex-shrink:0;border-radius:9px;overflow:hidden;display:block;
+  background:#f2f2f4;position:relative;border:1px solid #f0f0f2;
+}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb.ph::after{
+  content:"🧺";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:19px;opacity:.45;
+}
 .item-main{flex:1;min-width:0}
 .item-name{
   font-size:14.5px;font-weight:500;color:var(--text);text-decoration:none;display:block;
@@ -140,8 +152,9 @@ body{
 .sheet-body{padding:16px 20px;overflow-y:auto;flex:1}
 .sheet-foot{padding:14px 20px 18px;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;border-top:1px solid var(--line)}
 
-/* 历史条目 */
-.h-summary{display:flex;gap:18px;margin-bottom:14px;flex-wrap:wrap}
+/* 历史弹层顶部 */
+.h-top{display:flex;gap:14px;align-items:center;margin-bottom:16px}
+.h-summary{display:flex;gap:18px;flex-wrap:wrap;flex:1}
 .h-sum-item{font-size:12.5px;color:var(--muted)}
 .h-sum-item b{display:block;font-size:15px;color:var(--text);font-variant-numeric:tabular-nums;margin-top:2px}
 .h-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #f5f5f7;font-size:13px}
@@ -156,10 +169,11 @@ body{
 @media (max-width:640px){
   .stats{grid-template-columns:repeat(2,1fr)}
   .addbar{flex-direction:column}
-  .item{flex-wrap:wrap;gap:10px}
-  .item-main{flex-basis:100%}
+  .item{flex-wrap:wrap;gap:10px 12px}
+  .item-main{flex-basis:calc(100% - 68px)}
   .price-box{min-width:0;justify-content:flex-start;margin-right:auto}
   .ops{margin-left:auto}
+  .thumb{width:52px;height:66px}
 }
 </style>
 </head>
@@ -168,7 +182,7 @@ body{
 <header class="topbar">
   <div class="wrap topbar-inner">
     <div class="brand"><span class="dot"></span>优衣库价格监控</div>
-    <button class="btn ghost sm" id="btnTest" onclick="testNotify()">测试通知</button>
+    <div class="topbar-note">降价自动推送微信</div>
   </div>
 </header>
 
@@ -215,6 +229,16 @@ let state = { watches: [] };
 /* ---------- 工具 ---------- */
 function esc(s){
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// 商品缩略图：没图或加载失败时退化成占位块
+function thumbHtml(p, asLink){
+  const url = (p && p.image_url) || '';
+  const tag = asLink ? 'a' : 'span';
+  const href = asLink ? ` href="${esc((p && p.url) || '#')}" target="_blank" rel="noopener"` : '';
+  if (!url) return `<${tag} class="thumb ph"${href}></${tag}>`;
+  const img = `<img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer"
+    onerror="this.parentNode.classList.add('ph');this.remove()">`;
+  return `<${tag} class="thumb"${href}>${img}</${tag}>`;
 }
 // 后端存的是 UTC 无时区时间，补 Z 后按浏览器本地时区展示
 function parseUTC(s){
@@ -299,6 +323,7 @@ function renderList(){
     const pct = orig > 0 && isDown ? Math.round((orig - cur) / orig * 100) : 0;
 
     return `<div class="item">
+      ${thumbHtml(p, true)}
       <div class="item-main">
         <a class="item-name" href="${esc(p.url || '#')}" target="_blank" rel="noopener">${esc(p.name || '未命名商品')}</a>
         <div class="item-meta">
@@ -433,11 +458,14 @@ async function showHistory(watchId){
     const sorted = rows.slice().sort((a, b) => (parseUTC(b.recorded_at) || 0) - (parseUTC(a.recorded_at) || 0));
 
     document.getElementById('sheetBody').innerHTML = `
-      <div class="h-summary">
-        <div class="h-sum-item">当前<b>¥${Number(p.current_price) || 0}</b></div>
-        <div class="h-sum-item">历史最低<b>¥${min}</b></div>
-        <div class="h-sum-item">历史最高<b>¥${max}</b></div>
-        <div class="h-sum-item">记录<b>${rows.length} 条</b></div>
+      <div class="h-top">
+        ${thumbHtml(p, false)}
+        <div class="h-summary">
+          <div class="h-sum-item">当前<b>¥${Number(p.current_price) || 0}</b></div>
+          <div class="h-sum-item">历史最低<b>¥${min}</b></div>
+          <div class="h-sum-item">历史最高<b>¥${max}</b></div>
+          <div class="h-sum-item">记录<b>${rows.length} 条</b></div>
+        </div>
       </div>
       ${sorted.map(r => `<div class="h-row">
         <span class="h-date">${fmtTime(r.recorded_at)}</span>
@@ -487,22 +515,6 @@ async function doRemove(mode){
   } catch (e) {
     showMsg('err', '操作失败，请重试');
   }
-}
-
-/* ---------- 测试通知 ---------- */
-async function testNotify(){
-  const btn = document.getElementById('btnTest');
-  btn.disabled = true;
-  btn.textContent = '发送中';
-  try {
-    const data = await fetch(`${API}/api/test/notify`).then(r => r.json());
-    if (data.ok) showMsg('ok', '测试消息已发送，请查看微信');
-    else showMsg('err', '通知发送失败，检查 WxPusher 配置');
-  } catch (e) {
-    showMsg('err', '通知发送失败，请重试');
-  }
-  btn.disabled = false;
-  btn.textContent = '测试通知';
 }
 
 /* ---------- 弹层 ---------- */

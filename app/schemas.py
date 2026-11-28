@@ -38,6 +38,7 @@ class ProductOut(BaseModel):
     sku_count: int
     evaluation_count: int
     is_active: bool
+    image_url: str = ""
     url: str
     last_checked_at: Optional[datetime] = None
 

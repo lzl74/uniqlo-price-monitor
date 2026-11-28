@@ -143,8 +143,8 @@ def add_product(payload: ProductAdd, db: Session = Depends(get_db)):
     if existing:
         return existing
 
-    # 爬取
-    info = fetch_product(code)
+    # 爬取（首次入库顺带取主图）
+    info = fetch_product(code, with_image=True)
     if not info:
         raise HTTPException(status_code=404, detail=f"找不到货号 {code} 对应的商品")
 
@@ -159,6 +159,7 @@ def add_product(payload: ProductAdd, db: Session = Depends(get_db)):
         sku_count=info["sku_count"],
         evaluation_count=info["evaluation_count"],
         is_active=info["is_active"],
+        image_url=info.get("image_url", ""),
         url=info["url"],
         last_checked_at=_utcnow(),
     )
@@ -190,7 +191,11 @@ def refresh_product_price(product_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="商品不存在")
 
     # 优先用库里已解析好的内部货号，省一次货号解析请求
-    info = fetch_product(product.internal_code or product.product_code)
+    info = fetch_product(
+        product.internal_code or product.product_code,
+        with_image=not product.image_url,
+        image_code=product.product_code,
+    )
     if not info:
         return {"ok": False, "error": "获取价格失败"}
 
@@ -203,6 +208,7 @@ def refresh_product_price(product_id: int, db: Session = Depends(get_db)):
     product.evaluation_count = info["evaluation_count"]
     product.sku_count = info["sku_count"]
     product.is_active = info["is_active"]
+    product.image_url = info.get("image_url") or product.image_url
     product.last_checked_at = _utcnow()
 
     if old_price is not None and old_price != new_price:
@@ -250,7 +256,7 @@ def add_watch(payload: WatchAdd, user_id: int = 1, db: Session = Depends(get_db)
     # 确保商品存在
     product = db.query(Product).filter(Product.product_code == code).first()
     if not product:
-        info = fetch_product(code)
+        info = fetch_product(code, with_image=True)
         if not info:
             raise HTTPException(status_code=404, detail=f"找不到货号 {code}")
         product = Product(
@@ -264,6 +270,7 @@ def add_watch(payload: WatchAdd, user_id: int = 1, db: Session = Depends(get_db)
             sku_count=info["sku_count"],
             evaluation_count=info["evaluation_count"],
             is_active=info["is_active"],
+            image_url=info.get("image_url", ""),
             url=info["url"],
             last_checked_at=_utcnow(),
         )
@@ -344,7 +351,11 @@ def crawl_all_products():
                     time.sleep(CRAWL_SLEEP_SECONDS)
 
                 # 优先用库里已解析好的内部货号，省一次货号解析请求
-                info = fetch_product(product.internal_code or product.product_code)
+                info = fetch_product(
+                    product.internal_code or product.product_code,
+                    with_image=not product.image_url,
+                    image_code=product.product_code,
+                )
                 if not info:
                     continue
 
@@ -358,6 +369,7 @@ def crawl_all_products():
                 product.evaluation_count = info["evaluation_count"]
                 product.sku_count = info["sku_count"]
                 product.is_active = info["is_active"]
+                product.image_url = info.get("image_url") or product.image_url
                 product.last_checked_at = _utcnow()
 
                 # 价格变动时才记录历史
