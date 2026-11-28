@@ -237,15 +237,22 @@ def _parse(api_data: dict, link_info: dict) -> Optional[dict]:
 
 
 def extract_product_code(input_str: str) -> str:
-    """从用户输入中提取货号（与老版本一致）。"""
-    if "uniqlo" in input_str or "http" in input_str:
-        m = re.search(r"productCode=(u?\d+)", input_str)
-        if m:
-            return m.group(1)
-    m = re.search(r"(\d{6})", input_str)
+    """从用户输入中提取货号。
+
+    支持三种输入：完整货号 u0000000075241、6 位货号 75241、优衣库商品链接。
+    """
+    s = (input_str or "").strip()
+    # 先认完整货号（u + 纯数字），否则 "u0000000075241" 会被下面的 6 位规则截成 000000
+    m = re.search(r"(u\d{8,})", s, re.I)
+    if m:
+        return m.group(1).lower()
+    m = re.search(r"productCode=(u?\d+)", s, re.I)
     if m:
         return m.group(1)
-    return input_str.strip()
+    m = re.search(r"(\d{6})", s)
+    if m:
+        return m.group(1)
+    return s
 
 
 def is_taobao_or_jd(url: str) -> bool:
