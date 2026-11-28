@@ -5,367 +5,531 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>优衣库价格监控</title>
 <style>
-* { margin: 0; padding: 0; box-sizing: border-box; }
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; color: #333; }
-.header { background: linear-gradient(135deg, #ff4d4f 0%, #e84040 100%); color: #fff; padding: 20px 0; text-align: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
-.header h1 { font-size: 22px; font-weight: 600; }
-.container { max-width: 960px; margin: 20px auto; padding: 0 16px; }
-.card { background: #fff; border-radius: 12px; padding: 24px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
-.card-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
-.badge { background: #ff4d4f; color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 10px; }
-.form-row { display: flex; gap: 12px; margin-bottom: 12px; }
-.form-row input, .form-row select { flex: 1; padding: 10px 14px; border: 1px solid #d9d9d9; border-radius: 8px; font-size: 14px; transition: border-color 0.2s; }
-.form-row input:focus, .form-row select:focus { outline: none; border-color: #ff4d4f; box-shadow: 0 0 0 2px rgba(255,77,79,0.1); }
-.btn { padding: 10px 20px; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; transition: all 0.2s; font-weight: 500; }
-.btn-primary { background: #ff4d4f; color: #fff; }
-.btn-primary:hover { background: #e84040; }
-.btn-danger { background: #fff; color: #ff4d4f; border: 1px solid #ff4d4f; }
-.btn-danger:hover { background: #fff1f0; }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; }
-table { width: 100%; border-collapse: collapse; }
-th { text-align: left; padding: 10px 12px; font-size: 13px; color: #8c8c8c; border-bottom: 1px solid #f0f0f0; font-weight: 500; }
-td { padding: 12px; border-bottom: 1px solid #f5f5f5; font-size: 14px; }
-tr:hover { background: #fafafa; }
-.price { font-weight: 700; color: #ff4d4f; font-size: 16px; }
-.price-down { color: #52c41a; }
-.original { color: #8c8c8c; text-decoration: line-through; font-size: 13px; }
-.tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; }
-.tag-active { color: #52c41a; background: #f6ffed; }
-.tag-inactive { color: #8c8c8c; background: #f5f5f5; }
-.tag-limited { color: #ff4d4f; border: 1px solid #ffccc7; background: #fff; }
-.empty { text-align: center; padding: 48px 0; color: #8c8c8c; }
-.empty-icon { font-size: 48px; margin-bottom: 12px; }
-.msg { padding: 10px 16px; border-radius: 8px; margin-bottom: 12px; font-size: 14px; display: none; }
-.msg-ok { background: #f6ffed; color: #52c41a; border: 1px solid #b7eb8f; display: block; }
-.msg-err { background: #fff2f0; color: #ff4d4f; border: 1px solid #ffccc7; display: block; }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
-.stat-card { background: #fff; border-radius: 12px; padding: 16px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
-.stat-value { font-size: 24px; font-weight: 700; color: #ff4d4f; }
-.stat-label { font-size: 12px; color: #8c8c8c; margin-top: 4px; }
-.history-row { display: flex; align-items: center; padding: 8px 0; border-bottom: 1px solid #f5f5f5; font-size: 13px; }
-.history-date { width: 140px; color: #8c8c8c; }
-.history-price { font-weight: 600; }
-.history-low { color: #ff4d4f; }
-@media (max-width: 600px) { .stats { grid-template-columns: repeat(2, 1fr); } .form-row { flex-direction: column; } }
+:root{
+  --red:#e84040; --red-strong:#ff4d4f; --green:#3fa93f;
+  --text:#1f1f1f; --muted:#8c8c8c; --line:#eeeef0; --bg:#f5f6f8; --card:#fff;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+  background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:880px;margin:0 auto;padding:0 16px}
+
+/* 顶栏 */
+.topbar{
+  background:var(--card); border-bottom:1px solid var(--line);
+  position:sticky; top:0; z-index:20;
+}
+.topbar-inner{display:flex;align-items:center;justify-content:space-between;height:56px}
+.brand{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:600;letter-spacing:.2px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 3px rgba(232,64,64,.13)}
+
+/* 统计 */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}
+.stat{background:var(--card);border-radius:12px;padding:14px 12px;text-align:center;border:1px solid var(--line)}
+.stat-num{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat-num.down{color:var(--green)}
+.stat-num.time{font-size:14px;font-weight:600;color:#595959;padding-top:3px}
+.stat-label{font-size:12px;color:var(--muted);margin-top:3px}
+
+/* 卡片 */
+.card{background:var(--card);border-radius:14px;border:1px solid var(--line);padding:18px 18px 6px}
+
+/* 添加栏 */
+.addbar{display:flex;gap:10px}
+.addbar input{
+  flex:1;padding:11px 14px;border:1px solid #dcdce0;border-radius:10px;font-size:14px;
+  font-family:inherit;background:#fbfbfc;transition:all .16s;
+}
+.addbar input:focus{outline:none;border-color:var(--red);background:#fff;box-shadow:0 0 0 3px rgba(232,64,64,.08)}
+.addbar input::placeholder{color:#b0b0b8}
+
+/* 按钮 */
+.btn{
+  border:none;border-radius:10px;font-size:14px;font-family:inherit;font-weight:500;
+  cursor:pointer;padding:11px 18px;transition:all .16s;white-space:nowrap;
+}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.primary{background:var(--red);color:#fff}
+.btn.primary:hover:not(:disabled){background:#d63636}
+.btn.ghost{background:#fff;color:#595959;border:1px solid #dcdce0}
+.btn.ghost:hover:not(:disabled){background:#fafafb;border-color:#c8c8cc}
+.btn.sm{padding:7px 13px;font-size:13px;border-radius:8px}
+.btn.solid-danger{background:var(--red-strong);color:#fff}
+
+/* 提示 */
+.msg{
+  font-size:13px;padding:9px 13px;border-radius:9px;margin-top:10px;display:none;
+  line-height:1.5;
+}
+.msg.show{display:block}
+.msg.ok{background:#f2fbf2;color:#2d8a2d;border:1px solid #cdeccd}
+.msg.err{background:#fff4f4;color:#d4380d;border:1px solid #ffd6d6}
+.msg.info{background:#f6f8fb;color:#4a5a70;border:1px solid #e2e8f0}
+
+/* 列表头 */
+.list-head{display:flex;align-items:center;justify-content:space-between;margin:20px 0 6px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.list-head h2{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+.chip{background:#f2f2f4;color:#6b6b78;font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;font-variant-numeric:tabular-nums}
+
+/* 列表项 */
+.item{
+  display:flex;align-items:center;gap:14px;padding:15px 0;border-bottom:1px solid var(--line);
+}
+.item:last-child{border-bottom:none}
+.item-main{flex:1;min-width:0}
+.item-name{
+  font-size:14.5px;font-weight:500;color:var(--text);text-decoration:none;display:block;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.4;
+}
+.item-name:hover{color:var(--red)}
+.item-meta{font-size:12.5px;color:var(--muted);margin-top:5px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.mono{font-variant-numeric:tabular-nums;letter-spacing:.3px}
+.sep{color:#d4d4d8}
+.tag{font-size:11.5px;padding:1px 6px;border-radius:5px;font-weight:500}
+.tag-off{background:#f4f4f6;color:#999}
+.tag-limited{background:#fff0f0;color:var(--red-strong);border:1px solid #ffdbdb}
+
+/* 价格 */
+.price-box{display:flex;align-items:baseline;gap:7px;flex-shrink:0;justify-content:flex-end;min-width:128px}
+.now{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text)}
+.now.down{color:var(--green)}
+.was{font-size:12.5px;color:#a8a8b0;text-decoration:line-through;font-variant-numeric:tabular-nums}
+.pct{font-size:11.5px;font-weight:600;color:var(--green);background:#f2fbf2;padding:1px 5px;border-radius:5px}
+
+/* 操作 */
+.ops{display:flex;gap:2px;flex-shrink:0}
+.link-btn{
+  background:none;border:none;font-family:inherit;font-size:13px;color:#6b6b78;
+  cursor:pointer;padding:6px 9px;border-radius:7px;transition:all .15s;
+}
+.link-btn:hover{background:#f4f4f6;color:var(--text)}
+.link-btn.danger:hover{background:#fff4f4;color:var(--red-strong)}
+
+/* 空态 */
+.empty{text-align:center;padding:52px 0 46px}
+.empty .icon{font-size:40px;margin-bottom:12px;opacity:.85}
+.empty p{font-size:14px;color:#6b6b78}
+.empty .hint{font-size:12.5px;color:#adadb5;margin-top:6px}
+
+.foot{text-align:center;font-size:12.5px;color:#a0a0a8;padding:22px 0 32px}
+
+/* 弹层 */
+.overlay{
+  position:fixed;inset:0;background:rgba(20,20,24,.42);backdrop-filter:blur(2px);
+  display:none;align-items:center;justify-content:center;padding:20px;z-index:50;
+}
+.overlay.show{display:flex}
+.sheet{
+  background:#fff;border-radius:16px;width:100%;max-width:460px;max-height:82vh;
+  display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.2);
+  animation:pop .18s ease-out;
+}
+@keyframes pop{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}
+.sheet-head{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding:18px 20px 14px;border-bottom:1px solid var(--line);
+}
+.sheet-head h3{font-size:15.5px;font-weight:600;line-height:1.45}
+.close{
+  background:none;border:none;font-size:22px;line-height:1;color:#a8a8b0;cursor:pointer;
+  padding:0 2px;margin-top:-2px;font-family:inherit;
+}
+.close:hover{color:var(--text)}
+.sheet-body{padding:16px 20px;overflow-y:auto;flex:1}
+.sheet-foot{padding:14px 20px 18px;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;border-top:1px solid var(--line)}
+
+/* 历史条目 */
+.h-summary{display:flex;gap:18px;margin-bottom:14px;flex-wrap:wrap}
+.h-sum-item{font-size:12.5px;color:var(--muted)}
+.h-sum-item b{display:block;font-size:15px;color:var(--text);font-variant-numeric:tabular-nums;margin-top:2px}
+.h-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #f5f5f7;font-size:13px}
+.h-row:last-child{border-bottom:none}
+.h-date{color:var(--muted);font-variant-numeric:tabular-nums;width:96px;flex-shrink:0;font-size:12.5px}
+.h-price{font-weight:600;font-variant-numeric:tabular-nums}
+.h-price.low{color:var(--green)}
+.h-note{font-size:11.5px;color:#a8a8b0}
+.confirm-text{font-size:14px;color:#444;line-height:1.7}
+.confirm-text b{color:var(--text)}
+
+@media (max-width:640px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .addbar{flex-direction:column}
+  .item{flex-wrap:wrap;gap:10px}
+  .item-main{flex-basis:100%}
+  .price-box{min-width:0;justify-content:flex-start;margin-right:auto}
+  .ops{margin-left:auto}
+}
 </style>
 </head>
 <body>
 
-<div class="header">
-  <h1>优衣库价格监控</h1>
-</div>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <div class="brand"><span class="dot"></span>优衣库价格监控</div>
+    <button class="btn ghost sm" id="btnTest" onclick="testNotify()">测试通知</button>
+  </div>
+</header>
 
-<div class="container">
-  <!-- 统计 -->
-  <div class="stats" id="stats"></div>
+<main class="wrap">
+  <div class="stats">
+    <div class="stat"><div class="stat-num" id="stTotal">0</div><div class="stat-label">监控商品</div></div>
+    <div class="stat"><div class="stat-num" id="stActive">0</div><div class="stat-label">在售</div></div>
+    <div class="stat"><div class="stat-num down" id="stDown">0</div><div class="stat-label">降价中</div></div>
+    <div class="stat"><div class="stat-num time" id="stTime">—</div><div class="stat-label">最近检查</div></div>
+  </div>
 
-  <!-- 添加商品 -->
-  <div class="card">
-    <div class="card-title">添加商品</div>
+  <section class="card">
+    <div class="addbar">
+      <input id="inputCode" type="text" placeholder="输入货号 487589 / u0000000073369，或商品链接" autocomplete="off" spellcheck="false">
+      <button class="btn primary" id="btnAdd" onclick="addProduct()">查询并添加</button>
+    </div>
     <div id="msg" class="msg"></div>
-    <div class="form-row">
-      <input type="text" id="inputCode" placeholder="输入优衣库货号，如 483456">
-      <button class="btn btn-primary" id="btnAdd" onclick="addProduct()">查询并添加</button>
+
+    <div class="list-head">
+      <h2>监控列表 <span class="chip" id="watchCount">0</span></h2>
+      <button class="btn ghost sm" id="btnRefreshAll" onclick="refreshAll()">全部刷新</button>
     </div>
-  </div>
+    <div id="list"></div>
+  </section>
 
-  <!-- 监控列表 -->
-  <div class="card">
-    <div class="card-title">监控列表 <span class="badge" id="watchCount">0</span></div>
-    <div id="watchlist"></div>
-  </div>
+  <p class="foot">每 3 小时自动检查价格 · 降价时推送微信</p>
+</main>
 
-  <!-- 商品价格记录 -->
-  <div class="card" id="historyCard" style="display:none">
-    <div class="card-title">价格变动记录</div>
-    <div id="history"></div>
-  </div>
-
-  <!-- 操作日志 -->
-  <div class="card">
-    <div class="card-title">操作日志 <button class="btn" style="padding:4px 12px;font-size:12px;border:1px solid #d9d9d9;margin-left:8px" onclick="loadLogs()">刷新</button> <button class="btn" style="padding:4px 12px;font-size:12px;border:1px solid #ff4d4f;color:#ff4d4f;margin-left:4px" onclick="clearLogs()">清空</button></div>
-    <div id="logs"></div>
-  </div>
-
-  <!-- 数据库管理 -->
-  <div class="card">
-    <div class="card-title">数据库管理 <button class="btn" style="padding:4px 12px;font-size:12px;border:1px solid #d9d9d9;margin-left:8px" onclick="loadDb()">刷新</button></div>
-    <div id="dbSummary" style="margin-bottom:16px;color:#8c8c8c;font-size:13px"></div>
-    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-      <button class="btn" style="border:1px solid #d9d9d9" onclick="showDbTable('products')">商品</button>
-      <button class="btn" style="border:1px solid #d9d9d9" onclick="showDbTable('watch')">监控</button>
-      <button class="btn" style="border:1px solid #d9d9d9" onclick="showDbTable('price_history')">价格历史</button>
-      <button class="btn" style="border:1px solid #d9d9d9" onclick="showDbTable('notifications')">通知记录</button>
+<div class="overlay" id="overlay">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-head">
+      <h3 id="sheetTitle"></h3>
+      <button class="close" onclick="closeSheet()" aria-label="关闭">×</button>
     </div>
-    <div id="dbTable"></div>
+    <div class="sheet-body" id="sheetBody"></div>
+    <div class="sheet-foot" id="sheetFoot"></div>
   </div>
 </div>
 
 <script>
 const API = location.origin;
+let state = { watches: [] };
 
-function fmtTime(dateStr) {
-  if (!dateStr) return '-';
-  const d = new Date(dateStr);
-  d.setHours(d.getHours() + 8);
-  return `${d.getUTCMonth()+1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}:${String(d.getUTCSeconds()).padStart(2,'0')}`;
+/* ---------- 工具 ---------- */
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// 后端存的是 UTC 无时区时间，补 Z 后按浏览器本地时区展示
+function parseUTC(s){
+  if (!s) return null;
+  const hasTz = /[zZ]$|[+-]\d{2}:\d{2}$/.test(s);
+  const d = new Date(hasTz ? s : s + 'Z');
+  return isNaN(d.getTime()) ? null : d;
+}
+function pad(n){ return String(n).padStart(2,'0'); }
+function fmtTime(s){
+  const d = parseUTC(s);
+  if (!d) return '—';
+  return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function relTime(s){
+  const d = parseUTC(s);
+  if (!d) return '未检查';
+  const diff = (Date.now() - d.getTime()) / 1000;
+  if (diff < 60) return '刚刚';
+  if (diff < 3600) return `${Math.floor(diff/60)} 分钟前`;
+  if (diff < 86400) return `${Math.floor(diff/3600)} 小时前`;
+  return `${Math.floor(diff/86400)} 天前`;
 }
 
-function fmtTimeShort(dateStr) {
-  if (!dateStr) return '-';
-  const d = new Date(dateStr);
-  d.setHours(d.getHours() + 8);
-  return `${d.getUTCMonth()+1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`;
+let msgTimer = null;
+function showMsg(type, text){
+  const el = document.getElementById('msg');
+  el.className = `msg show ${type}`;
+  el.textContent = text;
+  clearTimeout(msgTimer);
+  if (type !== 'info') {
+    msgTimer = setTimeout(() => { el.className = 'msg'; el.textContent = ''; }, 6000);
+  }
 }
 
-async function load() {
+/* ---------- 数据加载 ---------- */
+async function load(){
   try {
-    const [watchRes, prodRes] = await Promise.all([
-      fetch(`${API}/api/watch/list`),
-      fetch(`${API}/api/product/list`),
-    ]);
-    const watches = await watchRes.json();
-    const products = await prodRes.json();
-    renderStats(watches, products);
-    renderWatchList(watches);
-  } catch(e) { console.error(e); }
+    const res = await fetch(`${API}/api/watch/list`);
+    state.watches = await res.json();
+    renderStats();
+    renderList();
+  } catch (e) {
+    console.error(e);
+    showMsg('err', '加载失败，请刷新重试');
+  }
 }
 
-function renderStats(watches, products) {
-  const el = document.getElementById('stats');
-  const active = watches.filter(w => w.is_active).length;
-  const onSale = products.filter(p => p.is_active).length;
-  el.innerHTML = `
-    <div class="stat-card"><div class="stat-value">${products.length}</div><div class="stat-label">商品总数</div></div>
-    <div class="stat-card"><div class="stat-value">${onSale}</div><div class="stat-label">在售</div></div>
-    <div class="stat-card"><div class="stat-value">${active}</div><div class="stat-label">监控中</div></div>
-  `;
+function renderStats(){
+  const ws = state.watches;
+  const active = ws.filter(w => w.product && w.product.is_active).length;
+  const down = ws.filter(w => w.product && w.product.current_price < w.product.original_price).length;
+  let latest = null;
+  ws.forEach(w => {
+    const t = parseUTC(w.product && w.product.last_checked_at);
+    if (t && (!latest || t > latest)) latest = t;
+  });
+
+  document.getElementById('stTotal').textContent = ws.length;
+  document.getElementById('stActive').textContent = active;
+  document.getElementById('stDown').textContent = down;
+  document.getElementById('stTime').textContent = latest ? relTime(latest.toISOString()) : '—';
+  document.getElementById('watchCount').textContent = ws.length;
 }
 
-function renderWatchList(watches) {
-  const el = document.getElementById('watchlist');
-  document.getElementById('watchCount').textContent = watches.filter(w=>w.is_active).length;
-  if (!watches.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">📋</div>暂无监控商品</div>'; return; }
-  el.innerHTML = `<table>
-    <tr><th>商品</th><th>货号</th><th>原价</th><th>现价</th><th>状态</th><th>操作</th></tr>
-    ${watches.map(w=>`<tr>
-      <td>${w.product.name}</td>
-      <td>${w.product.product_code}</td>
-      <td><span class="original">¥${w.product.original_price}</span></td>
-      <td><span class="price ${w.product.current_price < w.product.original_price ? 'price-down' : ''}">¥${w.product.current_price}</span></td>
-      <td><span class="tag ${w.product.is_active?'tag-active':'tag-inactive'}">${w.product.is_active?'在售':'下架'}</span></td>
-      <td>
-        <button class="btn btn-danger" style="padding:4px 12px;font-size:12px" onclick="removeWatch(${w.id})">移除</button>
-        <button class="btn" style="padding:4px 12px;font-size:12px;border:1px solid #d9d9d9" onclick="showHistory(${w.product.id})">历史</button>
-      </td>
-    </tr>`).join('')}
-  </table>`;
+function renderList(){
+  const el = document.getElementById('list');
+  if (!state.watches.length) {
+    el.innerHTML = `<div class="empty">
+      <div class="icon">🧺</div>
+      <p>还没有监控商品</p>
+      <p class="hint">在上方输入货号，比如 475241</p>
+    </div>`;
+    return;
+  }
+
+  el.innerHTML = state.watches.map(w => {
+    const p = w.product || {};
+    const orig = Number(p.original_price) || 0;
+    const cur = Number(p.current_price) || 0;
+    const isDown = cur < orig;
+    const pct = orig > 0 && isDown ? Math.round((orig - cur) / orig * 100) : 0;
+
+    return `<div class="item">
+      <div class="item-main">
+        <a class="item-name" href="${esc(p.url || '#')}" target="_blank" rel="noopener">${esc(p.name || '未命名商品')}</a>
+        <div class="item-meta">
+          <span class="mono">${esc(p.product_code || '')}</span>
+          ${p.evaluation_count ? `<span class="sep">·</span><span>${p.evaluation_count} 条评价</span>` : ''}
+          <span class="sep">·</span><span>${relTime(p.last_checked_at)}</span>
+          ${p.is_active ? '' : '<span class="tag tag-off">已下架</span>'}
+        </div>
+      </div>
+      <div class="price-box">
+        <span class="now ${isDown ? 'down' : ''}">¥${cur}</span>
+        ${isDown ? `<span class="was">¥${orig}</span><span class="pct">-${pct}%</span>` : ''}
+      </div>
+      <div class="ops">
+        <button class="link-btn" onclick="refreshOne(${p.id}, this)">刷新</button>
+        <button class="link-btn" onclick="showHistory(${w.id})">历史</button>
+        <button class="link-btn danger" onclick="askRemove(${w.id})">移除</button>
+      </div>
+    </div>`;
+  }).join('');
 }
 
-async function addProduct() {
-  const code = document.getElementById('inputCode').value.trim();
-  if (!code) return;
-  const msg = document.getElementById('msg');
+/* ---------- 添加 ---------- */
+async function addProduct(){
+  const input = document.getElementById('inputCode');
+  const code = input.value.trim();
+  if (!code) { input.focus(); return; }
+
   const btn = document.getElementById('btnAdd');
   btn.disabled = true;
-  msg.className = 'msg msg-ok';
-  msg.textContent = '查询中，请稍候...';
+  btn.textContent = '查询中';
+  showMsg('info', '正在查询商品，请稍候…');
 
   try {
-    const res = await fetch(`${API}/api/product/add`, {
+    const res = await fetch(`${API}/api/watch/add`, {
       method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({product_code: code}),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ product_code: code }),
     });
     const data = await res.json();
+
     if (res.ok) {
-      // 自动加入监控列表
-      await fetch(`${API}/api/watch/add`, {
-        method: 'POST',
-        headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({product_code: code}),
-      });
-      msg.className = 'msg msg-ok';
-      msg.textContent = `已添加并加入监控: ${data.name} (¥${data.current_price})`;
-      document.getElementById('inputCode').value = '';
-      load();
+      const p = data.product || {};
+      showMsg('ok', `已加入监控：${p.name || code} · ¥${p.current_price}`);
+      input.value = '';
+      await load();
     } else {
-      msg.className = 'msg msg-err';
-      msg.textContent = data.detail || '添加失败';
+      showMsg('err', data.detail || '添加失败，请检查货号');
     }
-  } catch(e) {
-    msg.className = 'msg msg-err';
-    msg.textContent = '网络错误';
+  } catch (e) {
+    showMsg('err', '网络错误，请重试');
   }
   btn.disabled = false;
+  btn.textContent = '查询并添加';
 }
 
-async function removeWatch(id) {
-  if (!confirm('确定移除监控？')) return;
-  await fetch(`${API}/api/watch/${id}`, {method:'DELETE'});
-  load();
-}
-
-async function showHistory(productId) {
-  const card = document.getElementById('historyCard');
-  const el = document.getElementById('history');
-  card.style.display = 'block';
-  el.innerHTML = '<div style="color:#8c8c8c;padding:12px 0">加载中...</div>';
-
-  try {
-    const res = await fetch(`${API}/api/product/${productId}/price_history`);
-    const data = await res.json();
-    if (!data.length) {
-      el.innerHTML = '<div style="color:#8c8c8c;padding:12px 0">暂无价格变动记录</div>';
-      return;
-    }
-    const minPrice = Math.min(...data.map(h=>h.price));
-    el.innerHTML = data.map(h => {
-      const d = new Date(h.recorded_at);
-      const dateStr = `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;
-      return `<div class="history-row">
-        <span class="history-date">${dateStr}</span>
-        <span class="history-price ${h.price===minPrice?'history-low':''}">¥${h.price}</span>
-        <span style="margin-left:8px" class="tag ${h.price_type==='limited'?'tag-limited':''}">${h.price_type==='limited'?'限时':'正常'}</span>
-      </div>`;
-    }).join('');
-    card.scrollIntoView({behavior:'smooth'});
-  } catch(e) {
-    el.innerHTML = '<div style="color:#ff4d4f;padding:12px 0">加载失败</div>';
-  }
-}
-
-document.getElementById('inputCode').addEventListener('keypress', e => {
-  if (e.key === 'Enter') addProduct();
-});
-
-// ==================== 数据库管理 ====================
-
-async function loadDb() {
-  try {
-    const res = await fetch(`${API}/api/db/summary`);
-    const data = await res.json();
-    document.getElementById('dbSummary').innerHTML =
-      `商品: ${data.products} | 监控: ${data.watch_list} | 价格记录: ${data.price_history} | 通知: ${data.notifications}`;
-  } catch(e) {}
-}
-
-async function showDbTable(table) {
-  const el = document.getElementById('dbTable');
-  el.innerHTML = '<div style="color:#8c8c8c;padding:12px 0">加载中...</div>';
-
-  try {
-    const res = await fetch(`${API}/api/db/${table}`);
-    const data = await res.json();
-
-    if (!data.length) { el.innerHTML = '<div style="color:#8c8c8c;padding:12px 0">无数据</div>'; return; }
-
-    let html = '';
-
-    if (table === 'products') {
-      html = `<table><tr><th>ID</th><th>货号</th><th>名称</th><th>原价</th><th>现价</th><th>在售</th><th>操作</th></tr>`;
-      data.forEach(r => {
-        html += `<tr><td>${r.id}</td><td>${r.product_code}</td><td>${r.name}</td><td>¥${r.original_price}</td><td style="font-weight:600;color:#ff4d4f">¥${r.current_price}</td><td>${r.is_active?'✅':'❌'}</td><td><button class="btn" style="padding:2px 8px;font-size:11px;border:1px solid #1890ff;color:#1890ff" onclick="refreshPrice(${r.id},'${r.product_code}')">刷新价格</button> <button class="btn btn-danger" style="padding:2px 8px;font-size:11px" onclick="dbDelete('${table}',${r.id})">删除</button></td></tr>`;
-      });
-      html += `</table>`;
-    } else if (table === 'watch') {
-      html = `<table><tr><th>ID</th><th>商品ID</th><th>通知</th><th>激活</th><th>操作</th></tr>`;
-      data.forEach(r => {
-        html += `<tr><td>${r.id}</td><td>${r.product_id}</td><td>${r.notify_on_drop?'✅':'❌'}</td><td>${r.is_active?'✅':'❌'}</td><td><button class="btn btn-danger" style="padding:2px 8px;font-size:11px" onclick="dbDelete('${table}',${r.id})">删除</button></td></tr>`;
-      });
-      html += `</table>`;
-    } else if (table === 'price_history') {
-      html = `<table><tr><th>ID</th><th>商品ID</th><th>价格</th><th>类型</th><th>时间</th><th>操作</th></tr>`;
-      data.forEach(r => {
-        html += `<tr><td>${r.id}</td><td>${r.product_id}</td><td style="font-weight:600">¥${r.price}</td><td>${r.price_type}</td><td style="color:#8c8c8c;font-size:12px">${fmtTimeShort(r.recorded_at)}</td><td><button class="btn btn-danger" style="padding:2px 8px;font-size:11px" onclick="dbDelete('${table}',${r.id})">删除</button></td></tr>`;
-      });
-      html += `</table><div style="margin-top:12px"><button class="btn btn-danger" style="font-size:12px" onclick="dbClear('price_history')">清空价格历史</button></div>`;
-    } else if (table === 'notifications') {
-      html = `<table><tr><th>ID</th><th>商品</th><th>类型</th><th>原价</th><th>现价</th><th>时间</th><th>操作</th></tr>`;
-      data.forEach(r => {
-        html += `<tr><td>${r.id}</td><td>${r.product_id}</td><td>${r.type}</td><td>¥${r.old_price||'-'}</td><td style="color:#ff4d4f">¥${r.new_price||'-'}</td><td style="color:#8c8c8c;font-size:12px">${fmtTimeShort(r.created_at)}</td><td><button class="btn btn-danger" style="padding:2px 8px;font-size:11px" onclick="dbDelete('${table}',${r.id})">删除</button></td></tr>`;
-      });
-      html += `</table><div style="margin-top:12px"><button class="btn btn-danger" style="font-size:12px" onclick="dbClear('notifications')">清空通知记录</button></div>`;
-    }
-
-    el.innerHTML = html;
-  } catch(e) {
-    el.innerHTML = '<div style="color:#ff4d4f;padding:12px 0">加载失败</div>';
-  }
-}
-
-async function refreshPrice(productId, productCode) {
-  const msg = document.getElementById('msg');
-  msg.className = 'msg msg-ok';
-  msg.textContent = `正在刷新 ${productCode} 的价格...`;
+/* ---------- 刷新价格 ---------- */
+async function refreshOne(productId, btn){
+  if (btn) { btn.disabled = true; btn.textContent = '…'; }
   try {
     const res = await fetch(`${API}/api/product/refresh/${productId}`);
     const data = await res.json();
     if (data.ok) {
-      msg.className = 'msg msg-ok';
-      msg.textContent = `${productCode} 价格已更新: ¥${data.old_price} → ¥${data.new_price}`;
+      const changed = Number(data.old_price) !== Number(data.new_price);
+      showMsg('ok', changed
+        ? `价格已更新：¥${data.old_price} → ¥${data.new_price}`
+        : `价格已检查，未变动（¥${data.new_price}）`);
+      await load();
     } else {
-      msg.className = 'msg msg-err';
-      msg.textContent = data.error || '刷新失败';
+      showMsg('err', data.error || '刷新失败');
     }
-    loadDb();
-    showDbTable('products');
-    load();
-  } catch(e) {
-    msg.className = 'msg msg-err';
-    msg.textContent = '刷新失败';
+  } catch (e) {
+    showMsg('err', '刷新失败，请重试');
   }
+  if (btn) { btn.disabled = false; btn.textContent = '刷新'; }
 }
 
-async function dbDelete(table, id) {
-  if (!confirm('确定删除？')) return;
-  // 产品表用单数路径，其他用复数
-  const path = table === 'products' ? 'product' : table;
-  await fetch(`${API}/api/db/${path}/${id}`, {method:'DELETE'});
-  showDbTable(table);
-  loadDb();
+async function refreshAll(){
+  const list = state.watches.slice();
+  if (!list.length) return;
+
+  const btn = document.getElementById('btnRefreshAll');
+  btn.disabled = true;
+  let ok = 0, fail = 0, drops = 0;
+
+  for (let i = 0; i < list.length; i++) {
+    btn.textContent = `刷新中 ${i + 1}/${list.length}`;
+    try {
+      const data = await fetch(`${API}/api/product/refresh/${list[i].product.id}`).then(r => r.json());
+      if (data.ok) {
+        ok++;
+        if (Number(data.new_price) < Number(data.old_price)) drops++;
+      } else {
+        fail++;
+      }
+    } catch (e) { fail++; }
+  }
+
+  btn.textContent = '全部刷新';
+  btn.disabled = false;
+
+  let text = `刷新完成：成功 ${ok} 个`;
+  if (fail) text += `，失败 ${fail} 个`;
+  if (drops) text += `，发现 ${drops} 个降价`;
+  showMsg(fail ? 'err' : 'ok', text);
+  await load();
 }
 
-async function dbClear(table) {
-  if (!confirm(`确定清空${table === 'price_history' ? '价格历史' : '通知记录'}？`)) return;
-  await fetch(`${API}/api/db/clear/${table}`, {method:'DELETE'});
-  showDbTable(table);
-  loadDb();
-}
+/* ---------- 价格历史 ---------- */
+async function showHistory(watchId){
+  const w = state.watches.find(x => x.id === watchId);
+  if (!w) return;
+  const p = w.product || {};
 
-// ==================== 操作日志 ====================
+  openSheet(esc(p.name || '价格历史'), '<div style="color:#8c8c8c;font-size:13px">加载中…</div>',
+    `<a class="btn ghost sm" href="${esc(p.url || '#')}" target="_blank" rel="noopener">在优衣库打开</a>`);
 
-async function loadLogs() {
-  const el = document.getElementById('logs');
   try {
-    const res = await fetch(`${API}/api/logs`);
-    const data = await res.json();
-    if (!data.length) { el.innerHTML = '<div style="color:#8c8c8c;padding:12px 0;font-size:13px">暂无日志</div>'; return; }
-    el.innerHTML = data.map(r => {
-      let color = '#333';
-      if (r.action.includes('add')) color = '#52c41a';
-      else if (r.action.includes('remove') || r.action.includes('delete')) color = '#ff4d4f';
-      else if (r.action.includes('refresh') || r.action.includes('price') || r.action.includes('crawl')) color = '#1890ff';
-      return `<div style="display:flex;align-items:center;padding:6px 0;border-bottom:1px solid #f5f5f5;font-size:13px">
-        <span style="color:#8c8c8c;width:150px;flex-shrink:0">${fmtTime(r.created_at)}</span>
-        <span style="color:${color};width:90px;flex-shrink:0;font-weight:500">${r.action}</span>
-        <span style="flex:1">${r.detail}</span>
-      </div>`;
-    }).join('');
-  } catch(e) {
-    el.innerHTML = '<div style="color:#8c8c8c;padding:12px 0;font-size:13px">加载失败</div>';
+    const rows = await fetch(`${API}/api/product/${p.id}/price_history`).then(r => r.json());
+    if (!rows.length) {
+      document.getElementById('sheetBody').innerHTML =
+        '<div style="color:#8c8c8c;font-size:13px;padding:8px 0">暂无价格变动记录，价格发生变化后会记录在这里。</div>';
+      return;
+    }
+
+    const prices = rows.map(r => Number(r.price));
+    const min = Math.min(...prices);
+    const max = Math.max(...prices);
+
+    const sorted = rows.slice().sort((a, b) => (parseUTC(b.recorded_at) || 0) - (parseUTC(a.recorded_at) || 0));
+
+    document.getElementById('sheetBody').innerHTML = `
+      <div class="h-summary">
+        <div class="h-sum-item">当前<b>¥${Number(p.current_price) || 0}</b></div>
+        <div class="h-sum-item">历史最低<b>¥${min}</b></div>
+        <div class="h-sum-item">历史最高<b>¥${max}</b></div>
+        <div class="h-sum-item">记录<b>${rows.length} 条</b></div>
+      </div>
+      ${sorted.map(r => `<div class="h-row">
+        <span class="h-date">${fmtTime(r.recorded_at)}</span>
+        <span class="h-price ${Number(r.price) === min ? 'low' : ''}">¥${r.price}</span>
+        ${r.price_type === 'limited' ? '<span class="tag tag-limited">限时特优</span>' : ''}
+        ${Number(r.price) === min ? '<span class="h-note">历史最低</span>' : ''}
+      </div>`).join('')}
+    `;
+  } catch (e) {
+    document.getElementById('sheetBody').innerHTML =
+      '<div style="color:#ff4d4f;font-size:13px">加载失败</div>';
   }
 }
 
-async function clearLogs() {
-  if (!confirm('确定清空所有日志？')) return;
-  await fetch(`${API}/api/logs/clear`, {method:'DELETE'});
-  loadLogs();
+/* ---------- 移除 ---------- */
+let pendingRemove = null;
+
+function askRemove(watchId){
+  const w = state.watches.find(x => x.id === watchId);
+  if (!w) return;
+  const p = w.product || {};
+  pendingRemove = { watchId, productId: p.id };
+
+  openSheet('移除监控',
+    `<div class="confirm-text">确定要移除 <b>${esc(p.name || '该商品')}</b> 吗？<br>只想停止监控、保留价格历史，选「仅移除监控」；想把商品和所有历史记录一起清掉，选「全部删除」。</div>`,
+    `<button class="btn ghost sm" onclick="closeSheet()">取消</button>
+     <button class="btn ghost sm" onclick="doRemove('watch')">仅移除监控</button>
+     <button class="btn solid-danger sm" onclick="doRemove('all')">全部删除</button>`);
 }
 
-loadDb();
-loadLogs();
+async function doRemove(mode){
+  if (!pendingRemove) return;
+  const { watchId, productId } = pendingRemove;
+  pendingRemove = null;
+  closeSheet();
+
+  try {
+    if (mode === 'all') {
+      // 后端删除商品时会连带清理监控、历史与通知记录
+      await fetch(`${API}/api/db/product/${productId}`, { method: 'DELETE' });
+      showMsg('ok', '已删除商品及其历史记录');
+    } else {
+      await fetch(`${API}/api/watch/${watchId}`, { method: 'DELETE' });
+      showMsg('ok', '已移除监控，价格记录仍保留');
+    }
+    await load();
+  } catch (e) {
+    showMsg('err', '操作失败，请重试');
+  }
+}
+
+/* ---------- 测试通知 ---------- */
+async function testNotify(){
+  const btn = document.getElementById('btnTest');
+  btn.disabled = true;
+  btn.textContent = '发送中';
+  try {
+    const data = await fetch(`${API}/api/test/notify`).then(r => r.json());
+    if (data.ok) showMsg('ok', '测试消息已发送，请查看微信');
+    else showMsg('err', '通知发送失败，检查 WxPusher 配置');
+  } catch (e) {
+    showMsg('err', '通知发送失败，请重试');
+  }
+  btn.disabled = false;
+  btn.textContent = '测试通知';
+}
+
+/* ---------- 弹层 ---------- */
+function openSheet(title, body, foot){
+  document.getElementById('sheetTitle').innerHTML = title;
+  document.getElementById('sheetBody').innerHTML = body;
+  document.getElementById('sheetFoot').innerHTML = foot || '';
+  document.getElementById('overlay').classList.add('show');
+}
+function closeSheet(){
+  document.getElementById('overlay').classList.remove('show');
+}
+document.getElementById('overlay').addEventListener('click', e => {
+  if (e.target.id === 'overlay') closeSheet();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeSheet();
+});
+
+/* ---------- 初始化 ---------- */
+document.getElementById('inputCode').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addProduct();
+});
+
 load();
+// 页面回到前台时静默刷新一次，避免看到过期数据
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) load();
+});
 </script>
 </body>
 </html>
