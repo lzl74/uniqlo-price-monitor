@@ -89,7 +89,12 @@ def _get_detail(code: str) -> Optional[dict]:
 
 
 def _search_full_code(keyword: str) -> Optional[str]:
-    """用关键词（或模糊货号）搜索，返回匹配商品的完整 productCode。"""
+    """用货号或关键词搜索，返回匹配商品的完整 productCode。
+
+    搜索结果每条都带 `code` 字段（就是 6 位商品货号），用它做精确校验：
+    数字输入必须命中 `code` 完全相等，否则视为无效货号（站内搜索是模糊的，
+    例如 479000 会返回一堆牛仔裤，不能直接取第一条）。
+    """
     url = f"{BASE}/p/hmall-sc-service/search/searchWithDescriptionAndConditions/zh_CN"
     payload = {
         "url": f"/search.html?description={keyword}&searchType=1",
@@ -121,12 +126,21 @@ def _search_full_code(keyword: str) -> Optional[str]:
         products = resp_list[1] if len(resp_list) > 1 and isinstance(resp_list[1], list) else []
         if not products:
             return None
-        # 优先选货号尾部能对上的那条，避免搜到不相关商品
-        digits = re.sub(r"\D", "", str(keyword))
+
+        text = str(keyword).strip()
+        digits = re.sub(r"\D", "", text)
+        numeric = bool(digits) and digits == text
+
+        # 1) 精确命中商品货号
         for item in products:
-            full = str(item.get("productCode", ""))
-            if digits and full.endswith(digits[-6:]):
-                return full
+            if digits and str(item.get("code", "")).strip() == digits:
+                return item.get("productCode")
+
+        # 2) 纯数字但没有任何精确命中 → 无效货号，宁可失败也不返回错商品
+        if numeric:
+            return None
+
+        # 3) 关键词搜索：取第一条
         return products[0].get("productCode")
     except Exception as e:
         logger.error("search code error: %s", e)
@@ -151,16 +165,8 @@ def fetch_product(product_code: str) -> Optional[dict]:
     if not detail:
         full = _search_full_code(raw)
         if full:
-            digits = re.sub(r"\D", "", raw)
-            if not digits:
-                # 关键词搜索：接受搜索接口给的第一条
-                matched = True
-            else:
-                # 数字货号：要求尾部 6 位对得上，避免模糊搜索返回不相关商品
-                matched = full.endswith(digits[-6:].zfill(6))
-            if matched:
-                detail = _get_detail(full)
-                resolved = full if detail else None
+            detail = _get_detail(full)
+            resolved = full if detail else None
 
     if not detail or not resolved:
         logger.warning("Cannot resolve product code: %s", raw)

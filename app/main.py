@@ -189,7 +189,8 @@ def refresh_product_price(product_id: int, db: Session = Depends(get_db)):
     if not product:
         raise HTTPException(status_code=404, detail="商品不存在")
 
-    info = fetch_product(product.product_code)
+    # 优先用库里已解析好的内部货号，省一次货号解析请求
+    info = fetch_product(product.internal_code or product.product_code)
     if not info:
         return {"ok": False, "error": "获取价格失败"}
 
@@ -342,7 +343,8 @@ def crawl_all_products():
                 if i > 0:
                     time.sleep(CRAWL_SLEEP_SECONDS)
 
-                info = fetch_product(product.product_code)
+                # 优先用库里已解析好的内部货号，省一次货号解析请求
+                info = fetch_product(product.internal_code or product.product_code)
                 if not info:
                     continue
 
